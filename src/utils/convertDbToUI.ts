@@ -8,7 +8,7 @@ export const LESSON_TIMES: Record<number, string> = {
     5: "16:30 - 17:15 | 17:20 - 18:05",
 };
 
-export const LESSON_TIME_SUNDAY : Record<number, string> = {
+export const LESSON_TIME_SATURDAY : Record<number, string> = {
     1 : "09:00 - 09:45 | 09:50 - 10:35",
     2 : "10:45 - 11:30 | 11:35 - 12:20",
     3 : "12:30 - 13:15 | 13:20 - 14:05"
@@ -39,7 +39,7 @@ export function transformDbToUiSchedule(dbLessons: DataBaseScheduleItem[]): Sche
             subject: lesson.subject,
             teacher: lesson.teacher ? lesson.teacher : "",
             room: lesson.room ? lesson.room : "",
-            time: dayKey === 6 ? LESSON_TIME_SUNDAY[lesson.lesson_number] : LESSON_TIMES[lesson.lesson_number]
+            time: dayKey === 6 ? LESSON_TIME_SATURDAY[lesson.lesson_number] : LESSON_TIMES[lesson.lesson_number]
         };
 
         acc[dayKey].data.push(uiItem);

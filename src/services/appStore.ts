@@ -9,18 +9,16 @@ interface ScheduleState {
   isShowLoadingPage: boolean;
   setIsShowLoadingPage: (newState: boolean) => Promise<void>;
 
-  isFirstStart: boolean;
+  isFirstStart: boolean | null;
   checkFirstStart: () => Promise<void>;
 
   dateLast: string | null;
-  setDateLast: (date: string) => void;
 
-  tommor: Date;
   typeWeekToDay: WeekType;
   typeWeekNextDay: WeekType;
   isChangedTypeWeek: boolean;
-  setIsChangedTypeWeek: (flag: boolean) => void;
   setTypeWeek: (newCase: "current" | "lower" | "upper") => void;
+  refreshWeekTypes: () => void;
 
   schedulesToDay: ScheduleListProps[];
   scheduleWeekly: ScheduleListProps[];
@@ -35,16 +33,26 @@ interface ScheduleState {
   fetchSchedules: () => Promise<void>;
 }
 
-export const useAppStore = create<ScheduleState>((set, get) => {
+const computeWeekTypes = (): {
+  typeWeekToDay: WeekType;
+  typeWeekNextDay: WeekType;
+} => {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
 
+  return {
+    typeWeekToDay: getTypeWeek(),
+    typeWeekNextDay: getTypeWeek(tomorrow),
+  };
+};
+
+export const useAppStore = create<ScheduleState>((set, get) => {
   return {
     isShowLoadingPage: false,
     setIsShowLoadingPage: async (newState: boolean) =>
       set({ isShowLoadingPage: newState }),
 
-    isFirstStart: false,
+    isFirstStart: null,
     checkFirstStart: async () => {
       const settings = await loadAppSettings();
       if (settings.group && settings.lastUpdate) set({ isFirstStart: false });
@@ -52,22 +60,16 @@ export const useAppStore = create<ScheduleState>((set, get) => {
     },
 
     dateLast: null,
-    setDateLast: (date: string) => set({ dateLast: date }),
 
-    tommor: tomorrow,
-    typeWeekToDay: getTypeWeek(),
-    typeWeekNextDay: getTypeWeek(tomorrow),
+    ...computeWeekTypes(),
+
     isChangedTypeWeek: false,
-    setIsChangedTypeWeek(flag) {
-      set({ isChangedTypeWeek: flag });
-    },
 
     setTypeWeek: (newCase: "current" | "lower" | "upper") => {
       if (newCase == "current") {
         set({
           isChangedTypeWeek: false,
-          typeWeekToDay: getTypeWeek(),
-          typeWeekNextDay: getTypeWeek(tomorrow),
+          ...computeWeekTypes(),
         });
       } else {
         set({
@@ -78,15 +80,10 @@ export const useAppStore = create<ScheduleState>((set, get) => {
       }
     },
 
-    // setTypeWeek: (newCase: "current" | "lower" | "upper") => {
-    //   if (newCase == "current") {
-    //     set({ isChangedTypeWeek: false });
-    //     newCase = getTypeWeek();
-    //   } else {
-    //     set({ isChangedTypeWeek: true });
-    //   }
-    //   set({ typeWeekToDay: newCase });
-    // },
+    refreshWeekTypes: () => {
+      if (get().isChangedTypeWeek) return;
+      set({ ...computeWeekTypes() });
+    },
 
     schedulesToDay: [],
     scheduleWeekly: [],
@@ -107,6 +104,10 @@ export const useAppStore = create<ScheduleState>((set, get) => {
         if (get().isLoading) return;
 
         const todayStr = new Date().toDateString();
+
+        if (get().dateLast !== todayStr) {
+          get().refreshWeekTypes();
+        }
 
         set({
           isLoading: true,

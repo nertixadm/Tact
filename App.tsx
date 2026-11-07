@@ -11,18 +11,19 @@ import SettingsPage from './src/screens/SettingsPage';
 import WelcomePage from './src/screens/WelcomePage';
 import ScheduleNextDay from './src/screens/ScheduleNextDay';
 
-import { BottomTabParramList } from './src/navigation/types';
+import { BottomTabParamList } from './src/navigation/types';
 import { COLORS }  from './src/style/style'
 
-import { DatabaseProvider } from './src/components/DatabaseContex';
+import { DatabaseProvider } from './src/components/DatabaseContext';
 
 import SelectGroup from './src/screens/SelectGroup';
 import SelectTypeWeek from './src/screens/SelectTypeWeek';
 import { useAppStore } from './src/services/appStore';
 import InputURLTablePage from './src/screens/InputURLTablePage';
 import LoadingPage from './src/screens/LoadingPage';
+import Authors from './src/screens/Authors';
 
-const Tab = createBottomTabNavigator<BottomTabParramList>();
+const Tab = createBottomTabNavigator<BottomTabParamList>();
 const RootStack = createNativeStackNavigator();
 
 function MainRoot() {
@@ -92,9 +93,9 @@ export default function App() {
 
   useEffect(() => {
     checkFirstStart();
-  }, [isFirstStart]);
+  }, [checkFirstStart]);
 
-  if (isShowLoadingPage) {
+  if (isShowLoadingPage || isFirstStart === null) {
     return <LoadingPage />;
   }
 
@@ -102,13 +103,11 @@ export default function App() {
     <DatabaseProvider>
       <NavigationContainer>
         {isFirstStart ? (
-          // Стек приветствия
           <RootStack.Navigator screenOptions={{ headerShown: false }}>
             <RootStack.Screen name="WelcomePage" component={WelcomePage} />
             <RootStack.Screen name="SelectionPage" component={SelectGroup} />
           </RootStack.Navigator>
         ) : (
-          // Основной стек
           <RootStack.Navigator screenOptions={{ headerShown: false }}>
             <RootStack.Screen
               name="MainTabs"
@@ -117,6 +116,7 @@ export default function App() {
             />
             <RootStack.Screen name="SelectTypeWeek" component={SelectTypeWeek} />
             <RootStack.Screen name="InputURLTablePage" component={InputURLTablePage} />
+            <RootStack.Screen name="Authors" component={Authors} />
           </RootStack.Navigator>
         )}
       </NavigationContainer>

@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { COLORS, globalStyles } from "../style/style";
+import { COLORS } from "../style/style";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -10,8 +10,12 @@ import {
   Platform,
   StyleSheet,
 } from "react-native";
-import { isGoogleSheetsUrl } from "../utils/utils";
-import { loadAppSettings, saveAppSettigns } from "../utils/settingsManager";
+import { isGoogleSheetsUrl, errorMessage } from "../utils/utils";
+import {
+  DEFAULT_TABLE_URL,
+  loadAppSettings,
+  saveAppSettings,
+} from "../utils/settingsManager";
 import { useNavigation } from "@react-navigation/native";
 import { updateSchedulesDatabase } from "../services/googleSheetsParser";
 import { useAppStore } from "../services/appStore";
@@ -25,34 +29,36 @@ export default function InputURLTablePage() {
   const [text, setText] = useState("");
   const [isFocused, setIsFocused] = useState(false);
 
-  const url =
-    "https://docs.google.com/spreadsheets/d/1aUdgTonuua6JZHEFojLeo_jtSd1AO-1K/edit?gid=1197657310#gid=1197657310";
-
   const handleSubmit = () => {
-    if (isGoogleSheetsUrl(text)) {
-      setIsShowLoadingPage(true);
-      setTimeout(async () => {
-        try {
-          const settings = await loadAppSettings();
-          if (settings.lastUpdate == null) settings.lastUpdate = "";
-          saveAppSettigns(settings.group, settings.lastUpdate, text);
-          await updateSchedulesDatabase();
-        } catch {
-        } finally {
-          setIsShowLoadingPage(false);
-          navigation.goBack();
-        }
-      }, 50);
-    } else {
+    if (!isGoogleSheetsUrl(text)) {
       Alert.alert("Ошибка", "Неверный формат URL.", [{ text: "Ок" }]);
+      return;
     }
+
+    setIsShowLoadingPage(true);
+    setTimeout(async () => {
+      try {
+        const settings = await loadAppSettings();
+        if (settings.lastUpdate == null) settings.lastUpdate = "";
+        await saveAppSettings(settings.group, settings.lastUpdate, text);
+        await updateSchedulesDatabase();
+        setIsShowLoadingPage(false);
+        navigation.goBack();
+      } catch (error) {
+        console.error("Ошибка применения ссылки:", error);
+        setIsShowLoadingPage(false);
+        Alert.alert("Не удалось применить ссылку", errorMessage(error), [
+          { text: "Ок" },
+        ]);
+      }
+    }, 50);
   };
 
   return (
     <LinearGradient
-      colors={["#0f172a", "#4338ca"]} // Ваши цвета из CSS (темно-синий и фиолетовый)
-      start={{ x: 0, y: 0 }} // Верхний левый угол (аналог 148deg)
-      end={{ x: 1, y: 1 }} // Правый нижний угол
+      colors={["#0f172a", "#4338ca"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
       style={styles.container}
     >
       <KeyboardAvoidingView
@@ -63,9 +69,9 @@ export default function InputURLTablePage() {
           <TextInput
             style={[
               styles.input,
-              isFocused && styles.inputFocused, // Эффект подсветки при фокусе
+              isFocused && styles.inputFocused,
             ]}
-            placeholder="Введите сыллку на таблицу..."
+            placeholder="Введите ссылку на таблицу..."
             placeholderTextColor="#94A3B8"
             value={text}
             onChangeText={setText}
@@ -75,16 +81,16 @@ export default function InputURLTablePage() {
 
           <TouchableOpacity
             style={styles.button}
-            activeOpacity={0.8} // Эффект легкого затемнения при нажатии
+            activeOpacity={0.8}
             onPress={handleSubmit}
           >
             <Text style={styles.buttonText}>Продолжить</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.button}
-            activeOpacity={0.8} // Эффект легкого затемнения при нажатии
+            activeOpacity={0.8}
             onPress={() => {
-              setText(url);
+              setText(DEFAULT_TABLE_URL);
             }}
           >
             <Text style={styles.buttonText}>Выбрать автоматически</Text>
@@ -102,7 +108,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   formContainer: {
-    gap: 16, // Отступ между инпутом и кнопкой
+    gap: 16,
   },
   input: {
     height: 52,
@@ -113,16 +119,14 @@ const styles = StyleSheet.create({
     color: "#1E293B",
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    // Легкая тень для iOS
     shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
-    // Тень для Android
     elevation: 2,
   },
   inputFocused: {
-    borderColor: "#6366F1", // Индиго цвет при фокусе
+    borderColor: "#6366F1",
     borderWidth: 1.5,
   },
   button: {

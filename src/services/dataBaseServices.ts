@@ -54,32 +54,6 @@ export class DataBaseService {
     return this.db;
   }
 
-  public async insertLessions(
-    lessons: Omit<DataBaseScheduleItem, "id">[],
-  ): Promise<void> {
-    return this.enqueueOperation(async () => {
-      const database = await this.getDbInstance();
-      const query = `
-                INSERT INTO lessons (subject, teacher, room, day_of_week, lesson_number, week_type)
-                VALUES (?, ?, ?, ?, ?, ?);
-            `;
-
-      await database.withTransactionAsync(async () => {
-        for (const lesson of lessons) {
-          await database.runAsync(
-            query,
-            lesson.subject,
-            lesson.teacher ?? null,
-            lesson.room ?? null,
-            lesson.day_of_week,
-            lesson.lesson_number,
-            lesson.week_type,
-          );
-        }
-      });
-    });
-  }
-
   public async getLessons(
     day: string,
     currentWeek: "upper" | "lower",
@@ -116,21 +90,43 @@ export class DataBaseService {
     ]);
   }
 
-  public async clearDatabase(): Promise<void> {
+  public async replaceLessons(
+    lessons: Omit<DataBaseScheduleItem, "id">[],
+  ): Promise<void> {
+    if (!Array.isArray(lessons) || lessons.length === 0) {
+      throw new Error(
+        "Расписание получилось пустым — вероятно, изменился формат таблицы. Прежние данные сохранены.",
+      );
+    }
+
     return this.enqueueOperation(async () => {
       const database = await this.getDbInstance();
-      try {
-        await database.withTransactionAsync(async () => {
-          await database.execAsync("DELETE FROM lessons;");
-          await database.execAsync(
-            "DELETE FROM sqlite_sequence WHERE name='lessons';",
+      const query = `
+                INSERT INTO lessons (subject, teacher, room, day_of_week, lesson_number, week_type)
+                VALUES (?, ?, ?, ?, ?, ?);
+            `;
+
+      await database.withTransactionAsync(async () => {
+        await database.execAsync("DELETE FROM lessons;");
+        await database.execAsync(
+          "DELETE FROM sqlite_sequence WHERE name='lessons';",
+        );
+
+        for (const lesson of lessons) {
+          await database.runAsync(
+            query,
+            lesson.subject,
+            lesson.teacher ?? null,
+            lesson.room ?? null,
+            lesson.day_of_week,
+            lesson.lesson_number,
+            lesson.week_type,
           );
-        });
-      } catch (error) {
-        throw error;
-      }
+        }
+      });
     });
   }
+
 }
 
 export const dbService = new DataBaseService();

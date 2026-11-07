@@ -21,9 +21,14 @@ export async function updateSchedulesDatabase() {
   const settings = await loadAppSettings();
   const group = settings.group ?? "Нету";
   const letter = await findColumnLetterByValue(group);
-  if (letter) {
-    await getLessonsFromXlsx(letter);
+
+  if (!letter) {
+    throw new Error(
+      `Группа «${group}» не найдена в таблице. Проверьте название группы и ссылку.`,
+    );
   }
+
+  await getLessonsFromXlsx(letter);
 }
 
 const checkFileExists = async (): Promise<boolean> => {
@@ -87,7 +92,6 @@ function parseLesson(rawText: string) {
 
   const subject = parts[0];
 
-  // кабинет = "каб", цифры, либо известные помещения
   const isRoom = (p: string) => /(каб|\d+|зал|спортзал|бассейн|стадион|актов)/i.test(p);
 
   const rooms = parts.slice(1).filter(isRoom);
@@ -149,8 +153,7 @@ async function getLessonsFromXlsx(letter: string) {
       });
     }
   }
-  await dbService.clearDatabase();
-  await dbService.insertLessions(dataForDataBase);
+  await dbService.replaceLessons(dataForDataBase);
 }
 
 function columnIndexToLetter(index: number): string {
@@ -268,8 +271,13 @@ async function parseVerticalColumn(targetLetter: string) {
 async function downloadScheduleFile(): Promise<string> {
   const settings = await loadAppSettings();
 
-  const { id, gid } = extractGoogleSheetsInfo(settings.url);
-  if (id == null) return "";
+  const { id } = extractGoogleSheetsInfo(settings.url);
+
+  if (id == null) {
+    throw new Error(
+      "Ссылка на таблицу не распознана. Ожидается адрес вида docs.google.com/spreadsheets/d/...",
+    );
+  }
 
   const url = getDownloadUrl(id);
   const downloadResult = await FileSystem.downloadAsync(url, fileUri);

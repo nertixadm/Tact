@@ -1,7 +1,7 @@
 import { TouchableOpacity, View, Text, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { globalStyles, COLORS } from "../style/style";
+import { COLORS } from "../style/style";
 import { useNavigation } from "@react-navigation/native";
 import { useAppStore } from "../services/appStore";
 
@@ -17,9 +17,9 @@ export default function SelectTypeWeek() {
 
   return (
     <LinearGradient
-      colors={["#0f172a", "#4338ca"]} // Ваши цвета из CSS (темно-синий и фиолетовый)
-      start={{ x: 0, y: 0 }} // Верхний левый угол (аналог 148deg)
-      end={{ x: 1, y: 1 }} // Правый нижний угол
+      colors={["#0f172a", "#4338ca"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
       style={style.container}
     >
       <SafeAreaView>
@@ -38,7 +38,7 @@ export default function SelectTypeWeek() {
             handleSelect("upper");
           }}
         >
-          <Text style={style.buttonText}>Вверхняя</Text>
+          <Text style={style.buttonText}>Верхняя</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={style.button}

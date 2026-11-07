@@ -1,5 +1,11 @@
 import { WeekType } from "../types/models";
 
+export const errorMessage = (error: unknown): string => {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "string" && error) return error;
+  return "Неизвестная ошибка";
+};
+
 export const getDayNumber = ( ) => {
   const date = new Date();
   const day = date.getDay();
@@ -23,7 +29,7 @@ export const getTypeWeek = (dateInput?: string | Date): WeekType => {
 
 
 export const getTypeWeekText = (type : string) : string => {
-    return type === "upper" ? "Вверхняя неделя" : "Нижняя неделя";
+    return type === "upper" ? "Верхняя неделя" : "Нижняя неделя";
 }
 
 const getMinutes = (t : string) : number => {

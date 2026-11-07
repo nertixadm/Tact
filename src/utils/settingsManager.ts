@@ -1,42 +1,47 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Settings } from "../types/models";
 
+export const DEFAULT_TABLE_URL =
+  "https://docs.google.com/spreadsheets/d/1aUdgTonuua6JZHEFojLeo_jtSd1AO-1K/edit?gid=1197657310#gid=1197657310";
+
 const KEYS = {
-    GROUP : 'user_group',
-    LAST_UPDATE : 'table_last_update',
-    URL : 'url'
+  GROUP: "user_group",
+  LAST_UPDATE: "table_last_update",
+  URL: "url",
 };
 
-export const saveAppSettigns = async (group : string, date : Date | string, url : string) => {
-    try
-    {
-        await AsyncStorage.setItem(KEYS.GROUP, group);
-        await AsyncStorage.setItem(KEYS.LAST_UPDATE, date.toString());
-        await AsyncStorage.setItem(KEYS.URL, url);
-    }
-    catch { }
+export const saveAppSettings = async (
+  group: string,
+  date: Date | string,
+  url: string,
+): Promise<void> => {
+  await AsyncStorage.multiSet([
+    [KEYS.GROUP, group],
+    [KEYS.LAST_UPDATE, date.toString()],
+    [KEYS.URL, url],
+  ]);
 };
 
-export const loadAppSettings = async () : Promise<Settings> =>
-{
-    try {
-        const group = await AsyncStorage.getItem(KEYS.GROUP);
-        const lastUpdate = await AsyncStorage.getItem(KEYS.LAST_UPDATE);
-        const url = await AsyncStorage.getItem(KEYS.URL);
-        const data : Settings = {
-            group : group || "",
-            lastUpdate : lastUpdate || null,
-            url : url || "https://docs.google.com/spreadsheets/d/1aUdgTonuua6JZHEFojLeo_jtSd1AO-1K/edit?gid=1197657310#gid=1197657310",
-        };
-        return data
-    }
-    catch
-    {
-        const data : Settings = {
-            group : "",
-            lastUpdate : null,
-            url : ""
-        };
-        return data
-    }
+export const loadAppSettings = async (): Promise<Settings> => {
+  try {
+    const entries = await AsyncStorage.multiGet([
+      KEYS.GROUP,
+      KEYS.LAST_UPDATE,
+      KEYS.URL,
+    ]);
+    const stored = new Map(entries);
+
+    return {
+      group: stored.get(KEYS.GROUP) || "",
+      lastUpdate: stored.get(KEYS.LAST_UPDATE) || null,
+      url: stored.get(KEYS.URL) || DEFAULT_TABLE_URL,
+    };
+  } catch (error) {
+    console.error("Не удалось прочитать настройки:", error);
+    return {
+      group: "",
+      lastUpdate: null,
+      url: DEFAULT_TABLE_URL,
+    };
+  }
 };

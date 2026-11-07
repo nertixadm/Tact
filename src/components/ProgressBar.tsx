@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getScheduleProgress } from '../utils/utils';
 import { COLORS } from '../style/style';
-import { BlurView } from 'expo-blur';
 
 interface CustomProgressBarProps {
     timeRange: string;

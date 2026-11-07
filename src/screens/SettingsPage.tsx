@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Text, Button } from "react-native";
+import { Alert, Text, Button } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { TouchableOpacity } from "react-native";
@@ -8,13 +8,14 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { StyleSheet } from "react-native";
 
-import { COLORS, globalStyles } from "../style/style";
+import { COLORS } from "../style/style";
 import { Header } from "../components/Header";
 
 import { updateSchedulesDatabase } from "../services/googleSheetsParser";
 
-import { useDatabase } from "../components/DatabaseContex";
-import { loadAppSettings, saveAppSettigns } from "../utils/settingsManager";
+import { useDatabase } from "../components/DatabaseContext";
+import { loadAppSettings, saveAppSettings } from "../utils/settingsManager";
+import { errorMessage } from "../utils/utils";
 import { Settings } from "../types/models";
 import { useAppStore } from "../services/appStore";
 
@@ -36,9 +37,9 @@ export default function SettingsPage() {
 
   return (
     <LinearGradient
-      colors={["#0f172a", "#4338ca"]} // Ваши цвета из CSS (темно-синий и фиолетовый)
-      start={{ x: 0, y: 0 }} // Верхний левый угол (аналог 148deg)
-      end={{ x: 1, y: 1 }} // Правый нижний угол
+      colors={["#0f172a", "#4338ca"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
       style={style.container}
     >
       <SafeAreaView style = {style.container}>
@@ -52,6 +53,7 @@ export default function SettingsPage() {
                 await updateSchedulesDatabase();
               } catch (error) {
                 console.error("Ошибка обновления БД:", error);
+                Alert.alert("Не удалось обновить расписание", errorMessage(error));
               } finally {
                 setIsShowLoadingPage(false);
               }
@@ -84,18 +86,28 @@ export default function SettingsPage() {
 
         <TouchableOpacity
           style={style.button}
-          onPress={() => {
-            saveAppSettigns("", new Date(), "");
-            checkFirstStart();
+          onPress={async () => {
+            try {
+              const settings = await loadAppSettings();
+              await saveAppSettings("", new Date(), settings.url);
+              await checkFirstStart();
+            } catch (error) {
+              Alert.alert("Не удалось сбросить группу", errorMessage(error));
+            }
           }}
         >
-          <Text style={style.buttonText}>Измененить группу</Text>
+          <Text style={style.buttonText}>Изменить группу</Text>
           <Ionicons name="people" size={26} color="#fff" />
         </TouchableOpacity>
 
-        {/* <TouchableOpacity style = {style.btnAuthor}>
-          <Text style = {style.textAuthor}>Авторы</Text>
-        </TouchableOpacity> */}
+        <TouchableOpacity
+          style={style.btnAuthor}
+          onPress={() => {
+            navigation.navigate("Authors");
+          }}
+        >
+          <Text style={style.textAuthor}>Авторы</Text>
+        </TouchableOpacity>
       </SafeAreaView>
     </LinearGradient>
   );

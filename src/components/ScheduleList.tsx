@@ -5,6 +5,7 @@ import { COLORS } from '../style/style';
 import { ScheduleItem } from '../types/models';
 import { CustomProgressBar } from './ProgressBar';
 import { isCurrentSchedule } from '../utils/utils';
+import { useAppStore } from '../services/appStore';
 
 const { width } = Dimensions.get('window'); 
 
@@ -59,6 +60,12 @@ const LessonCard = memo(({ item, needTracking, index }: LessonsCardProps) => {
 LessonCard.displayName = 'LessonCard';
 
 export const ScheduleList = memo(({ weekData, needTracking }: WeekScheduleListProps) => {
+  const isLoaded = useAppStore((state) => state.isLoaded);
+
+  const emptyText = isLoaded
+    ? "Расписание пусто. Обновите таблицу в настройках."
+    : "Загрузка расписания...";
+
   return (
     <View style={{ flex: 1 }}>
       <SectionList
@@ -67,6 +74,7 @@ export const ScheduleList = memo(({ weekData, needTracking }: WeekScheduleListPr
         stickySectionHeadersEnabled={true} 
         contentContainerStyle={style.listContent}
         showsVerticalScrollIndicator={false}
+        ListEmptyComponent={<Text style={style.emptyText}>{emptyText}</Text>}
         
         renderSectionHeader={({ section: { title } }) => (
           <View>
@@ -160,5 +168,12 @@ const style = StyleSheet.create({
     listContent : {
         paddingHorizontal: 8,
         paddingBottom: 30,
+    },
+    emptyText : {
+        textAlign: 'center',
+        marginTop: 40,
+        fontSize: 16,
+        color: COLORS.text_primary,
+        paddingHorizontal: 20,
     },
 });

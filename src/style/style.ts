@@ -1,6 +1,3 @@
-import React from "react";
-import { StyleSheet } from "react-native";
-
 export const COLORS = {
     primary : "#12063a",
     secondary : "#141415",
@@ -11,6 +8,3 @@ export const COLORS = {
     selection_background_card : "#347991",
     border_active : "#4b4eff"
 }
-
-export const globalStyles = StyleSheet.create({
-})

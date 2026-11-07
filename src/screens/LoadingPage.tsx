@@ -2,8 +2,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
-import { globalStyles } from "../style/style";
-
 export default function LoadingPage() {
   return (
     <LinearGradient

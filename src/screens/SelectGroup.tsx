@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -7,7 +8,6 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
 
 import { COLORS } from "../style/style";
 import {
@@ -15,7 +15,8 @@ import {
   updateSchedulesDatabase,
 } from "../services/googleSheetsParser";
 import LoadingPage from "./LoadingPage";
-import { saveAppSettigns } from "../utils/settingsManager";
+import { loadAppSettings, saveAppSettings } from "../utils/settingsManager";
+import { errorMessage } from "../utils/utils";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../services/appStore";
 
@@ -30,6 +31,9 @@ export default function SelectGroup() {
   const [selectedItem, setSelectedItem] = useState<GroupItem>(); // Какую группу выбрали сейчас
   const [isLoading, setIsLoading] = useState(true); // Крутится ли загрузка списка
   const checkFirstStart = useAppStore((state) => state.checkFirstStart);
+  const setIsShowLoadingPage = useAppStore(
+    (state) => state.setIsShowLoadingPage,
+  );
 
   const filteredItem = useMemo(() => {
     if (!searchQuery.trim()) return allItems;
@@ -43,13 +47,25 @@ export default function SelectGroup() {
 
   useEffect(() => {
     const loadData = async () => {
-      const r = await getRowDataFromXlsx();
-      const formated: GroupItem[] = r.map((name, index) => ({
-        id: `item-${index}`,
-        name: name,
-      }));
-      setAllItems(formated);
-      setIsLoading(false);
+      try {
+        const r = await getRowDataFromXlsx();
+        const formated: GroupItem[] = r.map((name, index) => ({
+          id: `item-${index}`,
+          name: name,
+        }));
+        setAllItems(formated);
+      } catch (error) {
+        // Список групп приходит из той же таблицы; без него выбор группы
+        // невозможен, поэтому пользователю нужно сказать причину, а не показать
+        // вечный «Нет доступных групп».
+        Alert.alert(
+          "Не удалось загрузить список групп",
+          errorMessage(error),
+          [{ text: "Повторить", onPress: () => loadData() }, { text: "Ок" }],
+        );
+      } finally {
+        setIsLoading(false);
+      }
     };
 
     loadData();
@@ -61,9 +77,9 @@ export default function SelectGroup() {
 
   return (
     <LinearGradient
-      colors={["#0f172a", "#4338ca"]} // Ваши цвета из CSS (темно-синий и фиолетовый)
-      start={{ x: 0, y: 0 }} // Верхний левый угол (аналог 148deg)
-      end={{ x: 1, y: 1 }} // Правый нижний угол
+      colors={["#0f172a", "#4338ca"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
       style={style.container}
     >
       <SafeAreaView style={style.container}>
@@ -107,14 +123,22 @@ export default function SelectGroup() {
         <TouchableOpacity
           style={style.welcome_Button}
           onPress={async () => {
-            if (selectedItem) {
-              const group = selectedItem.name;
-              const now = new Date();
-              await saveAppSettigns(group, now, "");
-              await setIsLoading(true);
+            if (!selectedItem) return;
+
+            const group = selectedItem.name;
+            const now = new Date();
+
+            const settings = await loadAppSettings();
+
+            setIsShowLoadingPage(true);
+            try {
+              await saveAppSettings(group, now, settings.url);
               await updateSchedulesDatabase();
-              await setIsLoading(false);
               await checkFirstStart();
+            } catch (error) {
+              Alert.alert("Не удалось сохранить группу", errorMessage(error));
+            } finally {
+              setIsShowLoadingPage(false);
             }
           }}
         >
