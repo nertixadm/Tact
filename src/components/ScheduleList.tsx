@@ -136,7 +136,7 @@ const style = StyleSheet.create({
     },
     cardTextSubject : {
         color : COLORS.text_primary,
-        fontSize : 16,
+        fontSize : 15,
 
         paddingTop : 10,
         paddingHorizontal :20,
