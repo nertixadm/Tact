@@ -122,9 +122,11 @@ const style = StyleSheet.create({
     color: COLORS.text_primary,
   },
   btnAuthor: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
     alignItems: "center",
-    marginTop: "auto",
-    marginBottom: 5,
-    padding: 10,
+    paddingVertical: 18,
   },
 });

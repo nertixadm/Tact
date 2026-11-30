@@ -1,11 +1,17 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Linking,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { COLORS } from "../style/style";
+import { appTheme, COLORS } from "../style/style";
 import ScreenWrapper from "../components/ScreenWrapper";
 
-const DEVELOPERS = ["nertixadm"];
+const DEVELOPER_URL = "https://github.com/nertixadm";
 
 const TESTERS: string[] = [];
 
@@ -25,11 +31,20 @@ export default function Authors() {
       </View>
 
       <Text style={style.sectionTitle}>Разработчик</Text>
-      {DEVELOPERS.map((name) => (
-        <Text key={name} style={style.person}>
-          {name}
-        </Text>
-      ))}
+      <TouchableOpacity
+        style={style.personRow}
+        onPress={() => Linking.openURL(DEVELOPER_URL)}
+        activeOpacity={0.7}
+      >
+        <View style={style.logoBadge}>
+          <Ionicons
+            name="logo-github"
+            size={18}
+            color={appTheme.colors.primary}
+          />
+        </View>
+        <Text style={style.personLink}>GitHub</Text>
+      </TouchableOpacity>
 
       <Text style={style.sectionTitle}>Тестировщики</Text>
       {TESTERS.length > 0 ? (
@@ -69,11 +84,31 @@ const style = StyleSheet.create({
     marginTop: 18,
     marginHorizontal: 22,
   },
+  personRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 6,
+    marginHorizontal: 22,
+  },
   person: {
     color: COLORS.text_primary,
     fontSize: 17,
     marginTop: 6,
     marginHorizontal: 22,
+  },
+  personLink: {
+    color: appTheme.colors.primary,
+    fontSize: 17,
+    textDecorationLine: "underline",
+  },
+  logoBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: appTheme.colors.primaryContainer,
+    alignItems: "center",
+    justifyContent: "center",
   },
   empty: {
     color: COLORS.text_muted,
