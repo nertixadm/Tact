@@ -9,7 +9,9 @@ export class DataBaseService {
 
   private enqueueOperation<T>(operation: () => Promise<T>): Promise<T> {
     const currentOperation = this.operationQueue.then(() => operation());
-    this.operationQueue = currentOperation.then(() => {});
+    // Поглощаем отказ для самой очереди: ошибка пробрасывается вызывающему
+    // через currentOperation, а очередь продолжает выполнять следующие операции
+    this.operationQueue = currentOperation.then(() => {}, () => {});
     return currentOperation;
   }
 

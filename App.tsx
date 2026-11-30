@@ -1,9 +1,10 @@
-import { useEffect, useState} from 'react';
-import { NavigationContainer, useFocusEffect} from '@react-navigation/native';
+import { useEffect } from 'react';
+import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PaperProvider } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import ScheduleToDay from './src/screens/ScheduleToDay';
 import ScheduleWeekly from './src/screens/ScheduleWeekly';
@@ -12,7 +13,7 @@ import WelcomePage from './src/screens/WelcomePage';
 import ScheduleNextDay from './src/screens/ScheduleNextDay';
 
 import { BottomTabParamList } from './src/navigation/types';
-import { COLORS }  from './src/style/style'
+import { COLORS, appTheme }  from './src/style/style'
 
 import { DatabaseProvider } from './src/components/DatabaseContext';
 
@@ -32,19 +33,21 @@ function MainRoot() {
           initialRouteName="ScheduleToDay"
           screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarActiveTintColor: "#6366F1",
+          tabBarActiveTintColor: COLORS.border,
           tabBarInactiveTintColor: COLORS.text_primary,
-          tabBarStyle: { paddingBottom: 40, paddingTop : 8, height:80, backgroundColor : COLORS.secondary}, 
-          headerStyle: { backgroundColor: COLORS.secondary },   
-          headerTintColor: COLORS.secondary,                       
+          // Без фиксированной высоты и паддингов: панель сама учитывает
+          // нижний safe-area inset при кнопочной навигации Android
+          tabBarStyle: { backgroundColor : COLORS.secondary},
+          headerStyle: { backgroundColor: COLORS.secondary },
+          headerTintColor: COLORS.secondary,
           headerTitleStyle: { fontWeight: 'bold' },
 
           tabBarIcon: ({ focused, color, size }) => {
-            let iconName = 'alert-circle-outline'; 
+            let iconName = 'alert-circle-outline';
 
             if (route.name === 'ScheduleToDay') {
               iconName = focused ? 'time' : 'time-outline';
-            } 
+            }
             else if (route.name === "ScheduleNextDay") {
               iconName = focused ? 'arrow-forward-circle' : 'arrow-forward-circle-outline'
             }
@@ -57,12 +60,12 @@ function MainRoot() {
             return <Ionicons name={iconName as any} size={size} color={color} />;
           },
       })}
-        
+
       >
-          <Tab.Screen 
-            name="ScheduleToDay" 
-            component={ScheduleToDay} 
-            options={{ title: 'Сегодня' }} 
+          <Tab.Screen
+            name="ScheduleToDay"
+            component={ScheduleToDay}
+            options={{ title: 'Сегодня' }}
           />
 
         <Tab.Screen
@@ -71,16 +74,16 @@ function MainRoot() {
           options={{title : 'Завтра'}}
         />
 
-          <Tab.Screen 
-            name="ScheduleWeekly" 
-            component={ScheduleWeekly} 
-            options={{ title: 'Неделя' }} 
+          <Tab.Screen
+            name="ScheduleWeekly"
+            component={ScheduleWeekly}
+            options={{ title: 'Неделя' }}
           />
 
-          <Tab.Screen 
-            name="SettingsPage" 
-            component={SettingsPage} 
-            options={{ title: 'Настройки' }} 
+          <Tab.Screen
+            name="SettingsPage"
+            component={SettingsPage}
+            options={{ title: 'Настройки' }}
           />
         </Tab.Navigator>
   );
@@ -95,31 +98,35 @@ export default function App() {
     checkFirstStart();
   }, [checkFirstStart]);
 
-  if (isShowLoadingPage || isFirstStart === null) {
-    return <LoadingPage />;
-  }
-
   return (
-    <DatabaseProvider>
-      <NavigationContainer>
-        {isFirstStart ? (
-          <RootStack.Navigator screenOptions={{ headerShown: false }}>
-            <RootStack.Screen name="WelcomePage" component={WelcomePage} />
-            <RootStack.Screen name="SelectionPage" component={SelectGroup} />
-          </RootStack.Navigator>
+    <SafeAreaProvider>
+      <PaperProvider theme={appTheme}>
+        {isShowLoadingPage || isFirstStart === null ? (
+          <LoadingPage />
         ) : (
-          <RootStack.Navigator screenOptions={{ headerShown: false }}>
-            <RootStack.Screen
-              name="MainTabs"
-              component={MainRoot}
-              options={{ gestureEnabled: false }}
-            />
-            <RootStack.Screen name="SelectTypeWeek" component={SelectTypeWeek} />
-            <RootStack.Screen name="InputURLTablePage" component={InputURLTablePage} />
-            <RootStack.Screen name="Authors" component={Authors} />
-          </RootStack.Navigator>
+          <DatabaseProvider>
+            <NavigationContainer>
+              {isFirstStart ? (
+                <RootStack.Navigator screenOptions={{ headerShown: false }}>
+                  <RootStack.Screen name="WelcomePage" component={WelcomePage} />
+                  <RootStack.Screen name="SelectionPage" component={SelectGroup} />
+                </RootStack.Navigator>
+              ) : (
+                <RootStack.Navigator screenOptions={{ headerShown: false }}>
+                  <RootStack.Screen
+                    name="MainTabs"
+                    component={MainRoot}
+                    options={{ gestureEnabled: false }}
+                  />
+                  <RootStack.Screen name="SelectTypeWeek" component={SelectTypeWeek} />
+                  <RootStack.Screen name="InputURLTablePage" component={InputURLTablePage} />
+                  <RootStack.Screen name="Authors" component={Authors} />
+                </RootStack.Navigator>
+              )}
+            </NavigationContainer>
+          </DatabaseProvider>
         )}
-      </NavigationContainer>
-    </DatabaseProvider>
+      </PaperProvider>
+    </SafeAreaProvider>
   );
 }

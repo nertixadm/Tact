@@ -1,11 +1,9 @@
-import React, { useCallback } from "react";
-import { StyleSheet } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { useCallback } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Header } from "../components/Header";
 import { ScheduleList } from "../components/ScheduleList";
+import ScreenWrapper from "../components/ScreenWrapper";
 import { getTypeWeekText } from "../utils/utils";
 import { useAppStore } from "../services/appStore";
 
@@ -22,22 +20,9 @@ export default function ScheduleWeekly() {
   );
 
   return (
-    <LinearGradient
-      colors={["#0f172a", "#4338ca"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={style.container}
-    >
-      <SafeAreaView style={style.container}>
-        <Header text="Неделя" typeWeek={weekTypeText} />
-        <ScheduleList weekData={lesson} needTracking={false} />
-      </SafeAreaView>
-    </LinearGradient>
+    <ScreenWrapper>
+      <Header text="Неделя" typeWeek={weekTypeText} />
+      <ScheduleList weekData={lesson} needTracking={false} />
+    </ScreenWrapper>
   );
 }
-
-const style = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});

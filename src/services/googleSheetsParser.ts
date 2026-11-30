@@ -3,7 +3,11 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as XLSX from "xlsx";
 import { dbService } from "./dataBaseServices";
 import { loadAppSettings } from "../utils/settingsManager";
-import { extractGoogleSheetsInfo, getDownloadUrl } from "../utils/utils";
+import {
+  extractGoogleSheetsInfo,
+  getDownloadUrl,
+  isGoogleSheetsUrl,
+} from "../utils/utils";
 
 const fileUri = FileSystem.cacheDirectory + "schedule.xlsx";
 
@@ -16,33 +20,72 @@ const DAY_RANGES: { day: number; startRow: number; endRow: number }[] = [
   { day: 6, startRow: 55, endRow: 60 }, // суббота
 ];
 
-export async function updateSchedulesDatabase() {
-  await downloadScheduleFile();
-  const settings = await loadAppSettings();
-  const group = settings.group ?? "Нету";
-  const letter = await findColumnLetterByValue(group);
+interface ColumnCell {
+  row: number;
+  text: string;
+  isMerged: boolean;
+}
 
-  if (!letter) {
-    throw new Error(
-      `Группа «${group}» не найдена в таблице. Проверьте название группы и ссылку.`,
-    );
+// Кэш распарсенного листа книги: файл читается с диска не более одного раза
+// на скачанный файл. Инвалидируется в downloadScheduleFile().
+let cachedWorksheet: XLSX.WorkSheet | null = null;
+
+// Промис текущего обновления: повторный вызов updateSchedulesDatabase,
+// пока идёт загрузка/парсинг, возвращает тот же промис и не качает файл заново
+let updateInFlight: Promise<void> | null = null;
+
+export function updateSchedulesDatabase(): Promise<void> {
+  if (updateInFlight) {
+    return updateInFlight;
   }
 
-  await getLessonsFromXlsx(letter);
+  updateInFlight = (async () => {
+    await downloadScheduleFile();
+    const settings = await loadAppSettings();
+    const group = settings.group ?? "Нету";
+    const letter = await findColumnLetterByValue(group);
+
+    if (!letter) {
+      throw new Error(
+        `Группа «${group}» не найдена в таблице. Проверьте название группы и ссылку.`,
+      );
+    }
+
+    await getLessonsFromXlsx(letter);
+  })().finally(() => {
+    updateInFlight = null;
+  });
+
+  return updateInFlight;
 }
 
 const checkFileExists = async (): Promise<boolean> => {
   try {
-    const fileInfo = await FileSystem.getInfoAsync(fileUri);
-    if (fileInfo.exists) {
-      return true;
-    } else {
-      return false;
-    }
-  } catch (error) {
+    return (await FileSystem.getInfoAsync(fileUri)).exists;
+  } catch {
     return false;
   }
 };
+
+// Возвращает первый лист книги, читая файл с диска только при пустом кэше
+async function getWorksheet(): Promise<XLSX.WorkSheet> {
+  if (cachedWorksheet) {
+    return cachedWorksheet;
+  }
+
+  if (!(await checkFileExists())) {
+    await downloadScheduleFile();
+  }
+
+  const fileContent = await FileSystem.readAsStringAsync(fileUri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+
+  const workbook = XLSX.read(fileContent, { type: "base64" });
+  const firstSheetName = workbook.SheetNames[0];
+  cachedWorksheet = workbook.Sheets[firstSheetName];
+  return cachedWorksheet;
+}
 
 export const getRowDataFromXlsx = async (
   rowIndex: number = 3,
@@ -50,18 +93,7 @@ export const getRowDataFromXlsx = async (
   endCol: number = 32,
 ): Promise<string[]> => {
   try {
-    if (!(await checkFileExists())) {
-      await downloadScheduleFile();
-    }
-
-    const fileContent = await FileSystem.readAsStringAsync(fileUri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-
-    const workbook = XLSX.read(fileContent, { type: "base64" });
-    const firstSheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[firstSheetName];
-
+    const worksheet = await getWorksheet();
     const data: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
     if (!data || data.length <= rowIndex) {
@@ -70,19 +102,17 @@ export const getRowDataFromXlsx = async (
     }
 
     const row = data[rowIndex] || [];
-    const result = row
+    return row
       .slice(startCol, endCol)
       .map((cell) => String(cell).trim())
       .filter((cell) => cell !== "");
-
-    return result;
   } catch (error) {
     console.error("Ошибка получения строки из XLSX:", error);
-    return [];
+    throw error;
   }
 };
 
-function parseLesson(rawText: string) {
+export function parseLesson(rawText: string) {
   const parts = rawText
     .split(/\n|\s{3,}/)
     .map((s) => s.trim())
@@ -108,51 +138,55 @@ async function getLessonsFromXlsx(letter: string) {
   const dataFromXlsx = await parseVerticalColumn(letter);
 
   const dataForDataBase: Omit<DataBaseScheduleItem, "id">[] = [];
+
+  // Общий код добавления записи. День недели и номер пары всегда считаются
+  // по верхней ячейке пары (пары не пересекают границы дней),
+  // а текст берётся из нужной ячейки
+  const pushLesson = (
+    cell: ColumnCell,
+    text: string,
+    weekType: DataBaseScheduleItem["week_type"],
+  ) => {
+    const weekOfDay = DAY_RANGES.find(
+      (range) => cell.row >= range.startRow && cell.row <= range.endRow,
+    )!;
+    const lesson_number = Math.floor((cell.row - weekOfDay.startRow) / 2) + 1;
+
+    const { subject, teacher, room } = parseLesson(text);
+
+    dataForDataBase.push({
+      subject,
+      teacher,
+      room,
+      day_of_week: weekOfDay ? weekOfDay.day : -1,
+      lesson_number,
+      week_type: weekType,
+    });
+  };
+
   for (let i = 0; i < dataFromXlsx.length; i += 2) {
     const currentCell = dataFromXlsx[i];
     const nextCell = dataFromXlsx[i + 1];
 
     if (currentCell) {
-      const weekOfDay = DAY_RANGES.find(
-        (range) =>
-          currentCell.row >= range.startRow && currentCell.row <= range.endRow,
-      )!;
-      const lesson_number =
-        Math.floor((currentCell.row - weekOfDay.startRow) / 2) + 1;
-      const weekType = currentCell.isMerged ? "both" : "upper";
-
-      const { subject, teacher, room } = parseLesson(currentCell.text);
-
-      dataForDataBase.push({
-        subject,
-        teacher,
-        room,
-        day_of_week: weekOfDay ? weekOfDay.day : -1,
-        lesson_number,
-        week_type: weekType,
-      });
+      pushLesson(
+        currentCell,
+        currentCell.text,
+        currentCell.isMerged ? "both" : "upper",
+      );
     }
 
+    // Текущее поведение сохранено: объединённая ячейка не даёт записи
+    // нижней недели, а день/номер пары считаются по currentCell.row
     if (nextCell && !currentCell.isMerged) {
-      const weekOfDay = DAY_RANGES.find(
-        (range) =>
-          currentCell.row >= range.startRow && currentCell.row <= range.endRow,
-      )!;
-      const lesson_number =
-        Math.floor((currentCell.row - weekOfDay.startRow) / 2) + 1;
-      const weekType = currentCell.isMerged ? "both" : "lower";
-
-      const { subject, teacher, room } = parseLesson(nextCell.text);
-      dataForDataBase.push({
-        subject,
-        teacher,
-        room,
-        day_of_week: weekOfDay ? weekOfDay.day : -1,
-        lesson_number,
-        week_type: weekType,
-      });
+      pushLesson(
+        currentCell,
+        nextCell.text,
+        currentCell.isMerged ? "both" : "lower",
+      );
     }
   }
+
   await dbService.replaceLessons(dataForDataBase);
 }
 
@@ -172,21 +206,12 @@ export const findColumnLetterByValue = async (
   rangeEnd?: number,
 ): Promise<string | null> => {
   try {
-    if (searchValue === null) {
-      console.warn("Параметр поиска пустой");
+    if (!searchValue || !searchValue.trim()) {
+      console.warn("Параметр поиска пуст");
       return null;
     }
 
-    if (!(await checkFileExists())) {
-      await downloadScheduleFile();
-    }
-
-    const fileContent = await FileSystem.readAsStringAsync(fileUri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    const workbook = XLSX.read(fileContent, { type: "base64" });
-    const firstSheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[firstSheetName];
+    const worksheet = await getWorksheet();
     const data: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
     if (!data || data.length < 4) {
@@ -219,21 +244,16 @@ export const findColumnLetterByValue = async (
     const columnLetter = columnIndexToLetter(globalIndex);
     return columnLetter;
   } catch (error) {
-    return null;
+    console.error("Ошибка поиска колонки в XLSX:", error);
+    throw error;
   }
 };
 
-async function parseVerticalColumn(targetLetter: string) {
+async function parseVerticalColumn(targetLetter: string): Promise<ColumnCell[]> {
   try {
-    const fileBase64 = await FileSystem.readAsStringAsync(fileUri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
+    const worksheet = await getWorksheet();
 
-    const workbook = XLSX.read(fileBase64, { type: "base64" });
-    const firstSheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[firstSheetName];
-
-    const result = [];
+    const result: ColumnCell[] = [];
     const merges = worksheet["!merges"] || [];
     const targetColIndex = XLSX.utils.decode_col(targetLetter);
 
@@ -264,14 +284,20 @@ async function parseVerticalColumn(targetLetter: string) {
     return result;
   } catch (error) {
     console.error("Ошибка парсинга:", error);
-    return [];
+    throw error;
   }
 }
 
 async function downloadScheduleFile(): Promise<string> {
   const settings = await loadAppSettings();
 
-  const { id } = extractGoogleSheetsInfo(settings.url);
+  if (!isGoogleSheetsUrl(settings.url)) {
+    throw new Error(
+      "Ссылка не похожа на Google-таблицу. Ожидается адрес вида docs.google.com/spreadsheets/d/...",
+    );
+  }
+
+  const { id, gid } = extractGoogleSheetsInfo(settings.url);
 
   if (id == null) {
     throw new Error(
@@ -279,10 +305,15 @@ async function downloadScheduleFile(): Promise<string> {
     );
   }
 
-  const url = getDownloadUrl(id);
+  // gid передаём в ссылку экспорта, чтобы выгрузился именно нужный лист
+  const url = getDownloadUrl(id, gid);
   const downloadResult = await FileSystem.downloadAsync(url, fileUri);
   if (downloadResult.status !== 200) {
     throw new Error(`Ошибка скачивания: статус ${downloadResult.status}`);
   }
+
+  // Новый файл — кэш распарсенной книги больше неактуален
+  cachedWorksheet = null;
+
   return downloadResult.uri;
 }

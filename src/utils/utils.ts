@@ -32,10 +32,11 @@ export const getTypeWeekText = (type : string) : string => {
     return type === "upper" ? "Верхняя неделя" : "Нижняя неделя";
 }
 
-const getMinutes = (t : string) : number => {
-    const [hours, minute] = t.split(':').map(Number);
-    return hours * 60 + minute;
-}
+// Переводит строку вида "HH:MM" в минуты; некорректные значения дают 0
+const timeToMinutes = (t: string): number => {
+    const [hours, minutes] = t.split(':').map(Number);
+    return (hours || 0) * 60 + (minutes || 0);
+};
 
 export const isCurrentSchedule = (time: string): boolean => {
     if (!time) return false;
@@ -45,8 +46,8 @@ export const isCurrentSchedule = (time: string): boolean => {
     if (times.length < 2) return false;
 
 
-    const timeStart = getMinutes(times[0]);                 
-    const timeEnd = getMinutes(times[times.length - 1]);
+    const timeStart = timeToMinutes(times[0]);
+    const timeEnd = timeToMinutes(times[times.length - 1]);
 
     const now = new Date();
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -63,11 +64,6 @@ export const getScheduleProgress = (raw: string): number => {
     
     const startTime = times[0];                 
     const endTime = times[times.length - 1];
-
-    const timeToMinutes = (t: string): number => {
-        const [hours, minutes] = t.split(':').map(Number);
-        return (hours || 0) * 60 + (minutes || 0);
-    };
 
     const now = new Date();
     const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -92,7 +88,7 @@ export function extractGoogleSheetsInfo(url: string): { id: string | null; gid: 
   const idMatch = url.match(/\/d\/([^/?#]+)/);
   const id = idMatch ? idMatch[1] : null;
 
-  const gidMatch = url.match(/[?#&]gid=([^&]+)/);
+  const gidMatch = url.match(/[?#&]gid=([^&#]+)/);
   const gid = gidMatch ? gidMatch[1] : null;
 
   return { id, gid };

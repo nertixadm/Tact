@@ -1,14 +1,12 @@
 import { useEffect, useCallback } from "react";
-import { LinearGradient } from "expo-linear-gradient";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { Header } from "../components/Header";
 import { ScheduleList } from "../components/ScheduleList";
+import ScreenWrapper from "../components/ScreenWrapper";
 import { getTypeWeekText } from "../utils/utils";
 import { useAppStore } from "../services/appStore";
 import { useDatabase } from "../components/DatabaseContext";
-import { StyleSheet } from "react-native";
 
 export default function ScheduleToDay() {
   const lesson = useAppStore((state) => state.schedulesToDay);
@@ -31,22 +29,9 @@ export default function ScheduleToDay() {
   }, [db, setDbInstance]);
 
   return (
-    <LinearGradient
-      colors={["#0f172a", "#4338ca"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={style.container}
-    >
-      <SafeAreaView style={style.container}>
-        <Header text="Сегодня" typeWeek={weekTypeText} />
-        <ScheduleList weekData={lesson} needTracking={true} />
-      </SafeAreaView>
-    </LinearGradient>
+    <ScreenWrapper>
+      <Header text="Сегодня" typeWeek={weekTypeText} />
+      <ScheduleList weekData={lesson} needTracking={true} />
+    </ScreenWrapper>
   );
 }
-
-const style = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});

@@ -4,10 +4,9 @@ import {
   FlatList,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Button, TextInput } from "react-native-paper";
 
 import { COLORS } from "../style/style";
 import {
@@ -17,8 +16,8 @@ import {
 import LoadingPage from "./LoadingPage";
 import { loadAppSettings, saveAppSettings } from "../utils/settingsManager";
 import { errorMessage } from "../utils/utils";
-import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../services/appStore";
+import ScreenWrapper from "../components/ScreenWrapper";
 
 interface GroupItem {
   id: string;
@@ -41,7 +40,7 @@ export default function SelectGroup() {
     return allItems.filter((item) => item.name.toLowerCase().includes(lower));
   }, [allItems, searchQuery]);
 
-  const handleOnPreesed = (item: GroupItem) => {
+  const handleOnPressed = (item: GroupItem) => {
     setSelectedItem(item);
   };
 
@@ -76,107 +75,82 @@ export default function SelectGroup() {
   }
 
   return (
-    <LinearGradient
-      colors={["#0f172a", "#4338ca"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={style.container}
-    >
-      <SafeAreaView style={style.container}>
-        <Text style={style.headerSelectionGroup}>Выберите группу</Text>
-        <TextInput
-          style={style.searchInput}
-          placeholder="Поиск группы..."
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          clearButtonMode="while-editing"
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholderTextColor={COLORS.text_primary}
-        />
-        <FlatList
-          style={style.listContent}
-          data={filteredItem}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[
-                style.itemCard,
-                selectedItem?.id === item.id && style.selectedCard,
-              ]}
-              onPress={() => handleOnPreesed(item)}
-              activeOpacity={0.7}
-            >
-              <Text style={style.itemText}>{item.name}</Text>
-            </TouchableOpacity>
-          )}
-          numColumns={2}
-          columnWrapperStyle={style.columnWrapper}
-          contentContainerStyle={style.listContent}
-          ListEmptyComponent={
-            <Text style={style.emptyText}>
-              {searchQuery ? "Ничего не найдено" : "Нет доступных групп"}
-            </Text>
+    <ScreenWrapper>
+      <Text style={style.headerSelectionGroup}>Выберите группу</Text>
+      <TextInput
+        mode="outlined"
+        style={style.searchInput}
+        placeholder="Поиск группы…"
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      <FlatList
+        data={filteredItem}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            style={[
+              style.itemCard,
+              selectedItem?.id === item.id && style.selectedCard,
+            ]}
+            onPress={() => handleOnPressed(item)}
+            activeOpacity={0.7}
+          >
+            <Text style={style.itemText}>{item.name}</Text>
+          </TouchableOpacity>
+        )}
+        numColumns={2}
+        columnWrapperStyle={style.columnWrapper}
+        contentContainerStyle={style.listContent}
+        ListEmptyComponent={
+          <Text style={style.emptyText}>
+            {searchQuery ? "Ничего не найдено" : "Нет доступных групп"}
+          </Text>
+        }
+        showsVerticalScrollIndicator={false}
+      />
+      <Button
+        mode="contained"
+        style={style.selectButton}
+        disabled={!selectedItem}
+        onPress={async () => {
+          if (!selectedItem) return;
+
+          const group = selectedItem.name;
+          const now = new Date();
+
+          const settings = await loadAppSettings();
+
+          setIsShowLoadingPage(true);
+          try {
+            await saveAppSettings(group, now, settings.url);
+            await updateSchedulesDatabase();
+            await checkFirstStart();
+          } catch (error) {
+            Alert.alert("Не удалось сохранить группу", errorMessage(error));
+          } finally {
+            setIsShowLoadingPage(false);
           }
-          showsVerticalScrollIndicator={false}
-        />
-        <TouchableOpacity
-          style={style.welcome_Button}
-          onPress={async () => {
-            if (!selectedItem) return;
-
-            const group = selectedItem.name;
-            const now = new Date();
-
-            const settings = await loadAppSettings();
-
-            setIsShowLoadingPage(true);
-            try {
-              await saveAppSettings(group, now, settings.url);
-              await updateSchedulesDatabase();
-              await checkFirstStart();
-            } catch (error) {
-              Alert.alert("Не удалось сохранить группу", errorMessage(error));
-            } finally {
-              setIsShowLoadingPage(false);
-            }
-          }}
-        >
-          <Text style={style.welcome_Button_Text}>Выбрать</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
-    </LinearGradient>
+        }}
+      >
+        Выбрать
+      </Button>
+    </ScreenWrapper>
   );
 }
 
 const style = StyleSheet.create({
-  welcome_Button: {
-    alignItems: "center",
-    backgroundColor: COLORS.text_secondary,
-    justifyContent: "flex-end",
-    padding: 10,
+  selectButton: {
     margin: 15,
     width: 150,
     alignSelf: "flex-end",
     borderRadius: 15,
   },
-  welcome_Button_Text: {
-    color: COLORS.text_primary,
-    fontSize: 16,
-  },
-  container: {
-    flex: 1,
-  },
   searchInput: {
-    height: 48,
     margin: 20,
-    paddingHorizontal: 20,
     backgroundColor: COLORS.background_card,
-    color: COLORS.text_primary,
-    borderRadius: 10,
-    fontSize: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
   },
   columnWrapper: {
     justifyContent: "space-between",
@@ -215,10 +189,10 @@ const style = StyleSheet.create({
     textAlign: "center",
     marginTop: 40,
     fontSize: 16,
-    color: "#888",
+    color: COLORS.text_muted,
   },
   headerSelectionGroup: {
-    color: "#ffffff",
+    color: COLORS.text_primary,
     fontSize: 20,
     fontWeight: "bold",
     paddingLeft: 20,

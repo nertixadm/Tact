@@ -33,10 +33,14 @@ SDK здесь **57**, и часть API в нём порезана на под-
 | парсинг | `xlsx` (SheetJS) | ставится с CDN-tarball, **не из npm-реестра** |
 | файлы | `expo-file-system/legacy` | импорт именно `/legacy` |
 | настройки пользователя | `@react-native-async-storage/async-storage` | |
-| UI-мелочи | `@expo/vector-icons`, `expo-linear-gradient`, `expo-splash-screen` | |
+| UI-каркас | `react-native-paper` 5 (Material Design 3, `PaperProvider` + `appTheme`) | иконки Paper берёт сам из `@expo/vector-icons` |
+| UI-мелочи | `@expo/vector-icons`, `expo-splash-screen` | |
 
-Линтеров, форматтеров и тестов в проекте **нет** (ни ESLint, ни Prettier, ни Jest, ни скрипта `test`).
-Единственная автоматическая проверка — типы.
+Линтеров и форматтеров в проекте **нет** (ни ESLint, ни Prettier).
+Тесты — jest + jest-expo (`jest.config.js`, пресет `jest-expo`, трансформ через
+`babel.config.js` + `babel-preset-expo`), только чистая логика без рендера
+компонентов. Тестовые файлы лежат в `src/**/__tests__/*.test.ts`.
+Автоматические проверки — типы и тесты.
 
 ## Команды
 
@@ -46,7 +50,8 @@ npm run android    # expo run:android
 npm run ios        # expo run:ios
 npm run web        # expo start --web
 
-npx tsc --noEmit   # проверка типов — единственный «тест»
+npm test           # jest — юнит-тесты чистой логики (src/**/__tests__)
+npm run typecheck  # tsc --noEmit
 ```
 
 `npx tsc --noEmit` на текущем состоянии дерева проходит чисто (exit 0).
@@ -58,7 +63,8 @@ npx tsc --noEmit   # проверка типов — единственный «
 ## Структура
 
 ```
-App.tsx                  корень: DatabaseProvider → NavigationContainer → два стека
+App.tsx                  корень: SafeAreaProvider → PaperProvider → DatabaseProvider →
+                         NavigationContainer → два стека
 index.ts                 registerRootComponent(App)
 app.json / eas.json      конфиг Expo и EAS
 android/                 нативная папка (в .gitignore, генерируется prebuild — руками не правлю)
@@ -66,13 +72,14 @@ src/
   screens/               страницы: Welcome, SelectGroup, ScheduleToDay, ScheduleNextDay,
                          ScheduleWeekly, SettingsPage, SelectTypeWeek, InputURLTablePage,
                          LoadingPage, Authors
-  components/            Header, ScheduleList (+ LessonCard), ProgressBar, DatabaseContext
+  components/            Header, ScheduleList (+ LessonCard), ProgressBar, DatabaseContext,
+                         ScreenWrapper
   services/              appStore (zustand), dataBaseServices (SQLite), googleSheetsParser
   utils/                 utils (дни/типы недель/время/URL), settingsManager (AsyncStorage),
                          convertDbToUI (группировка + таблицы времени)
   types/models.ts        все контракты (ScheduleItem, DataBaseScheduleItem, Settings, WeekType)
   navigation/types.ts    BottomTabParamList
-  style/style.ts         COLORS (файл без JSX, расширение .ts)
+  style/style.ts         COLORS + appTheme (MD3DarkTheme, собрана из COLORS)
 ```
 
 ### Навигация
@@ -155,12 +162,20 @@ src/
 ## Соглашения по коду
 
 - Каждый экран — отдельный `StyleSheet.create` в конце файла, локальное имя `style`
-  (в `InputURLTablePage` — `styles`). Отдельного общего хранилица стилей нет:
-  `src/style/style.ts` экспортирует только `COLORS`.
-- Обёртка любого экрана: `LinearGradient colors={["#0f172a", "#4338ca"]} start {0,0} end {1,1}`
-  → `SafeAreaView style={{flex:1}}`. Цвета не выдумываю, беру из `COLORS`.
-- Палитра — только через `COLORS` (`primary #12063a`, `secondary #141415`,
-  `border/acцент #6366F1`, текст белый). Акцент в табах — тот же `#6366F1`.
+  (в `InputURLTablePage` — `styles`). Общего хранилища стилей нет:
+  `src/style/style.ts` экспортирует `COLORS` и `appTheme`.
+- Обёртка любого экрана — `ScreenWrapper` (`src/components/ScreenWrapper.tsx`):
+  фон `appTheme.colors.background` + `SafeAreaView` (учитывает нижний inset под
+  кнопочную навигацию Android). Градиентов в проекте больше нет.
+- Палитра — только через `COLORS` / `appTheme.colors` (`primary #12063a`, `secondary #141415`,
+  `border/акцент #6366F1`, текст белый, приглушённый `text_muted #94A3B8`).
+  Акцент в табах — тот же `#6366F1`.
+- Тема — Material Design 3 (`MD3DarkTheme` с переопределёнными цветами из COLORS),
+  подключается `PaperProvider` в `App.tsx`. Кнопки и поля ввода — Paper
+  (`Button mode="contained"`, `TextInput mode="outlined"`); сложные кастомные
+  элементы (`ScheduleList`, `LessonCard`, прогресс-бар) остаются кастомными.
+- В `tabBarStyle` не задаю фиксированную высоту/паддинги — иначе ломается
+  автоматический нижний safe-area inset панели табов.
 - Типы выношу в `src/types/models.ts`, никаких `any` в публичных контрактах
   (`useNavigation<any>()` в экранах — допустимая сложившаяся практика, не плодить своё).
 - Селекторы zustand — по одному значению на строку: `const x = useAppStore(s => s.x)`,
@@ -195,7 +210,8 @@ src/
 `LESSON_TIME_SUNDAY`→`LESSON_TIME_SATURDAY`. Удалены мёртвые поля стора `tommor`,
 `setDateLast`, `setIsChangedTypeWeek` и пустой `globalStyles`; `dateLast` остался и
 работает как детектор смены суток. Экран `Authors` подключён к стеку и кнопке в
-настройках. Из `package.json` убраны `expo-blur` и `expo-status-bar`.
+настройках. Из `package.json` убраны `expo-blur`, `expo-status-bar` и
+`expo-linear-gradient` (градиенты заменены Material Design 3 на `react-native-paper`).
 
 ## Что проверено, а что нет
 

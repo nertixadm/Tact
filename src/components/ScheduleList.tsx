@@ -64,7 +64,7 @@ export const ScheduleList = memo(({ weekData, needTracking }: WeekScheduleListPr
 
   const emptyText = isLoaded
     ? "Расписание пусто. Обновите таблицу в настройках."
-    : "Загрузка расписания...";
+    : "Загрузка расписания…";
 
   return (
     <View style={{ flex: 1 }}>
@@ -93,12 +93,6 @@ export const ScheduleList = memo(({ weekData, needTracking }: WeekScheduleListPr
 ScheduleList.displayName = 'ScheduleList';
 
 const style = StyleSheet.create({
-    headerTextDayOfWeek : {
-        textAlign : 'center',
-        fontSize : 18,
-        paddingTop : 6,
-        color : COLORS.text_primary
-    },
         card : {
         paddingBottom : 10,
 

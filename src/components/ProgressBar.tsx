@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
     track: {
         height: 7,                                   
         borderWidth: 1.5,
-        backgroundColor : "#141415",
+        backgroundColor : COLORS.background_card,
         overflow: 'hidden', 
         borderRadius : 23       
     },

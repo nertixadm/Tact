@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Settings } from "../types/models";
 
 export const DEFAULT_TABLE_URL =
-  "https://docs.google.com/spreadsheets/d/1aUdgTonuua6JZHEFojLeo_jtSd1AO-1K/edit?gid=1197657310#gid=1197657310";
+  "https://docs.google.com/spreadsheets/d/1DNpecZRiMB9TVFui9OR2q9fvpwARaESA/edit?gid=1239985568#gid=1239985568";
 
 const KEYS = {
   GROUP: "user_group",

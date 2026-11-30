@@ -56,7 +56,7 @@ export const DatabaseProvider : React.FC<{ children : React.ReactNode}> = ({ chi
 export const useDatabase = () => {
     const contex = useContext(DatabaseContext);
     if (!contex) {
-        throw new Error('useDatabase должен использоватся внутри DatabaseProvider');
+        throw new Error('useDatabase должен использоваться внутри DatabaseProvider');
     }
     return contex;
 }
