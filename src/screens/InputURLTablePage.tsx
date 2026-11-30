@@ -3,7 +3,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   View,
-  Platform,
   StyleSheet,
 } from "react-native";
 import { Button, TextInput } from "react-native-paper";
@@ -17,20 +16,17 @@ import { useNavigation } from "@react-navigation/native";
 import { updateSchedulesDatabase } from "../services/googleSheetsParser";
 import { useAppStore } from "../services/appStore";
 import ScreenWrapper from "../components/ScreenWrapper";
-
 export default function InputURLTablePage() {
   const navigation = useNavigation();
   const setIsShowLoadingPage = useAppStore(
     (state) => state.setIsShowLoadingPage,
   );
   const [text, setText] = useState("");
-
   const handleSubmit = () => {
     if (!isGoogleSheetsUrl(text)) {
       Alert.alert("Ошибка", "Неверный формат URL.", [{ text: "Ок" }]);
       return;
     }
-
     setIsShowLoadingPage(true);
     setTimeout(async () => {
       try {
@@ -49,11 +45,10 @@ export default function InputURLTablePage() {
       }
     }, 50);
   };
-
   return (
     <ScreenWrapper>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior="height"
         style={styles.container}
       >
         <View style={styles.formContainer}>
@@ -66,7 +61,6 @@ export default function InputURLTablePage() {
             autoCapitalize="none"
             autoCorrect={false}
           />
-
           <Button mode="contained" onPress={handleSubmit}>
             Продолжить
           </Button>
@@ -83,7 +77,6 @@ export default function InputURLTablePage() {
     </ScreenWrapper>
   );
 }
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,

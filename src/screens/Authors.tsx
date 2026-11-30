@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { COLORS } from "../style/style";
 import ScreenWrapper from "../components/ScreenWrapper";
 
-const DEVELOPERS = ["SenkoCode"];
+const DEVELOPERS = ["nertixadm"];
 
 const TESTERS: string[] = [];
 
@@ -42,7 +42,7 @@ export default function Authors() {
         <Text style={style.empty}>Пока никого нет</Text>
       )}
 
-      <Text style={style.footer}>ClassMate — расписание МГПК</Text>
+      <Text style={style.footer}>Tact — расписание МГПК</Text>
     </ScreenWrapper>
   );
 }

@@ -11,7 +11,7 @@ export default function WelcomePage() {
   return (
     <ScreenWrapper>
       <Text style={style.welcome_Header}>
-        Добро пожаловать в ClassMate — цифрового помощника студентов МГПК.
+        Добро пожаловать в Tact — цифрового помощника студентов МГПК.
       </Text>
       <Text style={style.welcome_Text}>
         Приложение создано специально для того, чтобы вы всегда были в курсе
@@ -19,7 +19,7 @@ export default function WelcomePage() {
         занятий — всё собрано в одном удобном приложении.
       </Text>
       <Text style={style.welcome_Text}>
-        ClassMate помогает организовать учебный день, избавляя от бумажных
+        Tact помогает организовать учебный день, избавляя от бумажных
         расписаний и путаницы. Просто открой приложение — и ты точно знаешь,
         куда идти и что тебя ждёт.
       </Text>
