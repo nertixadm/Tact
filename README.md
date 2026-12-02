@@ -8,12 +8,13 @@ XLSX, разбирается локально и складывается в SQL
 
 ## Возможности
 
-- Расписание на сегодня, на завтра и на всю неделю
+- Версия 1.2.0: навигация по дням в диапазоне до 8 дней в обе стороны
+- Расписание на неделю с выбором дня
 - Поддержка верхней/нижней недели (авторасчёт и ручное переключение)
 - Подсветка текущей пары с прогресс-баром
 - Офлайн-режим: расписание хранится в локальной базе SQLite
 - Смена группы и ссылки на таблицу в любой момент
-- Тёмная тема Material Design 3
+- Тёмная тема Material Design 3 в зелёно-лаймовой палитре
 
 ## Стек
 
@@ -35,13 +36,24 @@ npm run typecheck                 # проверка типов (tsc --noEmit)
 
 ## Сборка APK
 
+Собираются два отдельных APK: только для 64-битных и только для 32-битных
+устройств. Инструкция для пользователей и описание релиза находятся в
+[`docs/releases/1.2.0.md`](docs/releases/1.2.0.md).
+
 ```bash
 npx expo prebuild --platform android
-cd android && ./gradlew assembleRelease
+cd android
+
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+cp app/build/outputs/apk/release/app-release.apk ../Tact-1.2.0-arm64bit.apk
+
+./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a
+cp app/build/outputs/apk/release/app-release.apk ../Tact-1.2.0-arm32bit.apk
 ```
 
-Либо через EAS: `eas build --platform android --profile production` (профиль
-production собирает APK).
+Для release-сборки нужен JDK 21 и подписанный keystore. Либо через EAS:
+`eas build --platform android --profile production` (профиль production
+собирает APK).
 
 ## Лицензия
 

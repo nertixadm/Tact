@@ -11,15 +11,16 @@ export const CustomProgressBar = ({ timeRange }: CustomProgressBarProps) => {
     const [progress, setProgress] = useState(getScheduleProgress(timeRange));
 
     useEffect(() => {
+        setProgress(getScheduleProgress(timeRange));
         const timer = setInterval(() => {
             setProgress(getScheduleProgress(timeRange));
-        }, 60000);
+        }, 30000);
         return () => clearInterval(timer);
     }, [timeRange]);
 
     return (
         <View style={styles.container}>
-            <View style = {styles.track}>
+            <View style={styles.track}>
                 <View style={[styles.bar, { width: `${progress}%` }]} />
             </View>
         </View>
@@ -28,23 +29,19 @@ export const CustomProgressBar = ({ timeRange }: CustomProgressBarProps) => {
 
 const styles = StyleSheet.create({
     container: {
-        width: '93%',
-        paddingTop : 5,
-        marginHorizontal: 12,
-        marginBottom :4
+        width: '100%',
+        paddingTop: 8,
+        paddingBottom: 2,
     },
     track: {
-        height: 7,                                   
-        borderWidth: 1.5,
-        backgroundColor : COLORS.background_card,
-        overflow: 'hidden', 
-        borderRadius : 23       
+        height: 4,
+        backgroundColor: COLORS.divider,
+        overflow: 'hidden',
+        borderRadius: 2,
     },
     bar: {
         height: '100%',
-        borderRadius: 7,
-        backgroundColor: COLORS.border, 
-        borderWidth: 1,
-        padding : 1,
+        borderRadius: 2,
+        backgroundColor: COLORS.accent,
     },
 });

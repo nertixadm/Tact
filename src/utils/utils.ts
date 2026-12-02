@@ -32,51 +32,95 @@ export const getTypeWeekText = (type : string) : string => {
     return type === "upper" ? "Верхняя неделя" : "Нижняя неделя";
 }
 
-// Переводит строку вида "HH:MM" в минуты; некорректные значения дают 0
-const timeToMinutes = (t: string): number => {
-    const [hours, minutes] = t.split(':').map(Number);
-    return (hours || 0) * 60 + (minutes || 0);
+interface TimeSegment {
+    start: number;
+    end: number;
+}
+
+export type ScheduleState = "past" | "current" | "future";
+
+const timeToMinutes = (t: string): number | null => {
+    const match = t.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours > 23 || minutes > 59) return null;
+    return hours * 60 + minutes;
+};
+
+const parseTimeSegments = (raw: string): TimeSegment[] => {
+    return raw
+        .split("|")
+        .map((part) => part.trim().match(/^(\S+)\s*-\s*(\S+)$/))
+        .map((match) => {
+            if (!match) return null;
+            const start = timeToMinutes(match[1]);
+            const end = timeToMinutes(match[2]);
+            if (start === null || end === null || end <= start) return null;
+            return { start, end };
+        })
+        .filter((segment): segment is TimeSegment => segment !== null);
 };
 
 export const isCurrentSchedule = (time: string): boolean => {
     if (!time) return false;
-
-    const times = time.replace(/\s/g, '').split(/[-|]/).filter(Boolean);
-    
-    if (times.length < 2) return false;
-
-
-    const timeStart = timeToMinutes(times[0]);
-    const timeEnd = timeToMinutes(times[times.length - 1]);
+    const segments = parseTimeSegments(time);
+    if (segments.length === 0) return false;
 
     const now = new Date();
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-    return (nowMinutes >= (timeStart)) && (nowMinutes < timeEnd);
+    return segments.some(({ start, end }) => nowMinutes >= start && nowMinutes < end);
+};
+
+export const getScheduleState = (time: string, scheduleDate: Date = new Date()): ScheduleState => {
+    const segments = parseTimeSegments(time);
+    if (segments.length === 0) return "future";
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const targetDate = new Date(
+        scheduleDate.getFullYear(),
+        scheduleDate.getMonth(),
+        scheduleDate.getDate(),
+    );
+
+    if (targetDate < today) return "past";
+    if (targetDate > today) return "future";
+
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+    if (segments.some(({ start, end }) => nowMinutes >= start && nowMinutes < end)) {
+        return "current";
+    }
+
+    if (nowMinutes >= segments[segments.length - 1].end) {
+        return "past";
+    }
+
+    return "future";
 };
 
 
 export const getScheduleProgress = (raw: string): number => {
     if (!raw) return 0;
-
-    const times = raw.replace(/\s/g, '').split(/[-|]/).filter(Boolean);
-    if (times.length < 2) return 0;
-    
-    const startTime = times[0];                 
-    const endTime = times[times.length - 1];
+    const segments = parseTimeSegments(raw);
+    if (segments.length === 0) return 0;
 
     const now = new Date();
     const currentMinutes = now.getHours() * 60 + now.getMinutes();
-    const startMinutes = timeToMinutes(startTime);
-    const endMinutes = timeToMinutes(endTime);
 
-    if (currentMinutes < startMinutes) return 0;
-    if (currentMinutes > endMinutes) return 100;
+    const totalDuration = segments.reduce(
+        (total, segment) => total + segment.end - segment.start,
+        0,
+    );
+    const elapsed = segments.reduce((total, segment) => {
+        if (currentMinutes <= segment.start) return total;
+        return total + Math.min(currentMinutes, segment.end) - segment.start;
+    }, 0);
 
-    const totalDuration = endMinutes - startMinutes;
-    if (totalDuration <= 0) return 0;
-
-    return Math.round(((currentMinutes - startMinutes) / totalDuration) * 100);
+    return Math.round((elapsed / totalDuration) * 100);
 };
 
 

@@ -1,4 +1,4 @@
-import { DataBaseScheduleItem } from "../types/models";
+import { DataBaseScheduleItem, Settings } from "../types/models";
 import * as FileSystem from "expo-file-system/legacy";
 import * as XLSX from "xlsx";
 import { dbService } from "./dataBaseServices";
@@ -10,6 +10,7 @@ import {
 } from "../utils/utils";
 
 const fileUri = FileSystem.cacheDirectory + "schedule.xlsx";
+const temporaryFileUri = FileSystem.cacheDirectory + "schedule.xlsx.tmp";
 
 const DAY_RANGES: { day: number; startRow: number; endRow: number }[] = [
   { day: 1, startRow: 5, endRow: 14 }, // понедельник
@@ -34,14 +35,45 @@ let cachedWorksheet: XLSX.WorkSheet | null = null;
 // пока идёт загрузка/парсинг, возвращает тот же промис и не качает файл заново
 let updateInFlight: Promise<void> | null = null;
 
-export function updateSchedulesDatabase(): Promise<void> {
+export function validateImportedLessons(
+  lessons: Omit<DataBaseScheduleItem, "id">[],
+): void {
+  const validLessons = lessons.filter((lesson) => {
+    const subject = lesson.subject.trim().toLowerCase();
+    return subject !== "" && subject !== "нету пары" && subject !== "нет пары";
+  });
+
+  if (validLessons.length === 0) {
+    throw new Error(
+      "Расписание получилось пустым — вероятно, изменился формат таблицы. Прежние данные сохранены.",
+    );
+  }
+
+  for (const lesson of validLessons) {
+    if (
+      lesson.day_of_week < 1 ||
+      lesson.day_of_week > 6 ||
+      lesson.lesson_number < 1 ||
+      lesson.lesson_number > 5 ||
+      !["both", "upper", "lower"].includes(lesson.week_type)
+    ) {
+      throw new Error(
+        "Расписание содержит неподдерживаемые номера дня, пары или недели. Прежние данные сохранены.",
+      );
+    }
+  }
+}
+
+export function updateSchedulesDatabase(
+  settingsOverride?: Settings,
+): Promise<void> {
   if (updateInFlight) {
     return updateInFlight;
   }
 
   updateInFlight = (async () => {
-    await downloadScheduleFile();
-    const settings = await loadAppSettings();
+    await downloadScheduleFile(settingsOverride);
+    const settings = settingsOverride ?? (await loadAppSettings());
     const group = settings.group ?? "Нету";
     const letter = await findColumnLetterByValue(group);
 
@@ -83,6 +115,9 @@ async function getWorksheet(): Promise<XLSX.WorkSheet> {
 
   const workbook = XLSX.read(fileContent, { type: "base64" });
   const firstSheetName = workbook.SheetNames[0];
+  if (!firstSheetName || !workbook.Sheets[firstSheetName]) {
+    throw new Error("Файл XLSX не содержит доступного листа расписания.");
+  }
   cachedWorksheet = workbook.Sheets[firstSheetName];
   return cachedWorksheet;
 }
@@ -112,6 +147,59 @@ export const getRowDataFromXlsx = async (
   }
 };
 
+const cleanPart = (value: string): string =>
+  value
+    .replace(/\s+/g, " ")
+    .replace(/^[,\s]+|[,\s]+$/g, "")
+    .trim();
+
+const isRoom = (value: string): boolean => {
+  const trimmed = value.trim();
+
+  // «каб. 310», «лаборатория 12», «аудитория 5», «спортзал».
+  if (
+    /(каб(?:инет)?|лаб(?:оратор\w*)?|ауд(?:итор\w*)?|спортзал|бассейн|стадион|актов\w*)\s*\.?\s*\d/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /(^|[\s,.])(зал|спортзал|бассейн|стадион|актов\w*)([\s,.]|$)/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+
+  // Корпус: «2к», «2 к.». Кабинет без подписи: «315», «419а».
+  if (/^\d+\s*к(?:орп)?\.?$/i.test(trimmed)) {
+    return true;
+  }
+
+  return /^\d+[а-я]?(?:\s*[,/]\s*\d+[а-я]?)*$/i.test(trimmed);
+};
+
+// Фамилия и инициалы: «Козлова М.А.», «Дзен И. С.», «Иванова-Петрова А.А.».
+// В таблице встречаются опечатки: «Прочуханов.Д.Е.», «Грудинов А.Г..»,
+// «Токаренко.И.А.». Поэтому перед проверкой приводим пунктуацию к виду
+// «Фамилия И.О.».
+const TEACHER_NAME_RE =
+  /^[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\.?\s*[А-ЯЁ]\.\s*[А-ЯЁ]\.?$/;
+
+function normalizeTeacherPunctuation(value: string): string {
+  return cleanPart(value)
+    .replace(/\.{2,}/g, ".")
+    .replace(/([а-яё])\.([А-ЯЁ])/g, "$1. $2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeTeacherName(value: string): string | null {
+  const normalized = normalizeTeacherPunctuation(value);
+  return TEACHER_NAME_RE.test(normalized) ? normalized : null;
+}
+
 export function parseLesson(rawText: string) {
   const parts = rawText
     .split(/\n|\s{3,}/)
@@ -120,12 +208,60 @@ export function parseLesson(rawText: string) {
 
   if (!parts.length) return { subject: "Нету пары", teacher: "", room: "" };
 
-  const subject = parts[0];
+  const subjectParts: string[] = [];
+  const teachers: string[] = [];
+  const rooms: string[] = [];
+  let reachedTeacherOrRoom = false;
 
-  const isRoom = (p: string) => /(каб|\d+|зал|спортзал|бассейн|стадион|актов)/i.test(p);
+  // Запятая разделяет преподавателей, кабинеты и иногда предмет с
+  // преподавателем. Разбираем каждую часть отдельно, чтобы корректно
+  // обработать «каб 310, каб. 509» и «Предмет, Иванов И.И.».
+  const addSegment = (segment: string) => {
+    const value = cleanPart(segment);
+    if (!value) return;
 
-  const rooms = parts.slice(1).filter(isRoom);
-  const teachers = parts.slice(1).filter((p) => !isRoom(p));
+    if (isRoom(value)) {
+      rooms.push(value);
+      reachedTeacherOrRoom = true;
+      return;
+    }
+
+    const teacher = normalizeTeacherName(value);
+    if (teacher) {
+      teachers.push(teacher);
+      reachedTeacherOrRoom = true;
+      return;
+    }
+
+    // Преподаватель может стоять в конце строки предмета без запятой.
+    const normalized = normalizeTeacherPunctuation(value);
+    const suffix = normalized.match(
+      /^(.*\S)\s+([А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\.?\s*[А-ЯЁ]\.\s*[А-ЯЁ]\.?)$/,
+    );
+    const suffixTeacher = suffix ? normalizeTeacherName(suffix[2]) : null;
+    if (suffix && suffixTeacher) {
+      if (!reachedTeacherOrRoom) subjectParts.push(suffix[1]);
+      teachers.push(suffixTeacher);
+      reachedTeacherOrRoom = true;
+      return;
+    }
+
+    // Предмет может занимать несколько строк — всё до преподавателя
+    // и кабинета считаем названием предмета.
+    if (!reachedTeacherOrRoom) {
+      subjectParts.push(value);
+    }
+  };
+
+  for (const part of parts) {
+    for (const segment of part.split(",")) {
+      addSegment(segment);
+    }
+  }
+
+  let subject = cleanPart(subjectParts.join(" "));
+  if (!subject) subject = "Нету пары";
+  if (/^классный час/i.test(subject)) subject = "Классный час";
 
   return {
     subject,
@@ -187,6 +323,7 @@ async function getLessonsFromXlsx(letter: string) {
     }
   }
 
+  validateImportedLessons(dataForDataBase);
   await dbService.replaceLessons(dataForDataBase);
 }
 
@@ -288,8 +425,8 @@ async function parseVerticalColumn(targetLetter: string): Promise<ColumnCell[]> 
   }
 }
 
-async function downloadScheduleFile(): Promise<string> {
-  const settings = await loadAppSettings();
+async function downloadScheduleFile(settingsOverride?: Settings): Promise<string> {
+  const settings = settingsOverride ?? (await loadAppSettings());
 
   if (!isGoogleSheetsUrl(settings.url)) {
     throw new Error(
@@ -307,13 +444,29 @@ async function downloadScheduleFile(): Promise<string> {
 
   // gid передаём в ссылку экспорта, чтобы выгрузился именно нужный лист
   const url = getDownloadUrl(id, gid);
-  const downloadResult = await FileSystem.downloadAsync(url, fileUri);
-  if (downloadResult.status !== 200) {
-    throw new Error(`Ошибка скачивания: статус ${downloadResult.status}`);
+  await FileSystem.deleteAsync(temporaryFileUri, { idempotent: true });
+
+  try {
+    const downloadResult = await FileSystem.downloadAsync(url, temporaryFileUri);
+    if (downloadResult.status !== 200) {
+      throw new Error(`Ошибка скачивания: статус ${downloadResult.status}`);
+    }
+
+    const fileContent = await FileSystem.readAsStringAsync(temporaryFileUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const workbook = XLSX.read(fileContent, { type: "base64" });
+    const firstSheetName = workbook.SheetNames[0];
+    if (!firstSheetName || !workbook.Sheets[firstSheetName]) {
+      throw new Error("Файл XLSX не содержит доступного листа расписания.");
+    }
+
+    // Старый кэш остаётся нетронутым до тех пор, пока новый файл не прошёл
+    // проверку как XLSX-книга с доступным листом.
+    await FileSystem.moveAsync({ from: temporaryFileUri, to: fileUri });
+    cachedWorksheet = workbook.Sheets[firstSheetName];
+    return fileUri;
+  } finally {
+    await FileSystem.deleteAsync(temporaryFileUri, { idempotent: true });
   }
-
-  // Новый файл — кэш распарсенной книги больше неактуален
-  cachedWorksheet = null;
-
-  return downloadResult.uri;
 }

@@ -3,6 +3,7 @@ import {
   getDayNumber,
   isCurrentSchedule,
   getScheduleProgress,
+  getScheduleState,
   isGoogleSheetsUrl,
   extractGoogleSheetsInfo,
   errorMessage,
@@ -81,6 +82,11 @@ describe("isCurrentSchedule", () => {
     expect(isCurrentSchedule("08:45 - 09:30 | 09:35 - 10:20")).toBe(true);
   });
 
+  it("во время перерыва между частями пары — false", () => {
+    setTime(9, 32);
+    expect(isCurrentSchedule("08:45 - 09:30 | 09:35 - 10:20")).toBe(false);
+  });
+
   it("после конца пары — false", () => {
     setTime(10, 30);
     expect(isCurrentSchedule("08:45 - 09:30 | 09:35 - 10:20")).toBe(false);
@@ -128,15 +134,61 @@ describe("getScheduleProgress", () => {
     expect(getScheduleProgress("08:45 - 10:20")).toBe(51);
   });
 
-  it("строка с «|» — прогресс считается от первого начала до последнего конца", () => {
-    // 08:45 - 10:20 = 95 минут; 09:00 → 15 минут из 95 ≈ 16%
+  it("строка с «|» — прогресс считает только учебные минуты", () => {
+    // 08:45 - 10:20 содержит 90 учебных минут; 09:00 → 15 минут ≈ 17%
     setTime(9, 0);
-    expect(getScheduleProgress("08:45 - 09:30 | 09:35 - 10:20")).toBe(16);
+    expect(getScheduleProgress("08:45 - 09:30 | 09:35 - 10:20")).toBe(17);
+  });
+
+  it("во время перерыва не добавляет в прогресс минуты перерыва", () => {
+    setTime(9, 32);
+    expect(getScheduleProgress("08:45 - 09:30 | 09:35 - 10:20")).toBe(50);
   });
 
   it("пустая строка — 0", () => {
     setTime(9, 0);
     expect(getScheduleProgress("")).toBe(0);
+  });
+});
+
+describe("getScheduleState", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const setTime = (hours: number, minutes: number) => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 0, 5, hours, minutes, 0));
+  };
+
+  it("будущая пара имеет состояние future", () => {
+    setTime(8, 0);
+    expect(getScheduleState("08:45 - 10:20")).toBe("future");
+  });
+
+  it("идущая пара имеет состояние current", () => {
+    setTime(9, 0);
+    expect(getScheduleState("08:45 - 10:20")).toBe("current");
+  });
+
+  it("завершённая пара имеет состояние past", () => {
+    setTime(11, 0);
+    expect(getScheduleState("08:45 - 10:20")).toBe("past");
+  });
+
+  it("перерыв между частями не считается текущей парой", () => {
+    setTime(9, 32);
+    expect(getScheduleState("08:45 - 09:30 | 09:35 - 10:20")).toBe("future");
+  });
+
+  it("пара на прошедшем дне имеет состояние past независимо от времени", () => {
+    setTime(8, 0);
+    expect(getScheduleState("08:45 - 10:20", new Date(2026, 0, 4))).toBe("past");
+  });
+
+  it("пара на будущем дне имеет состояние future независимо от времени", () => {
+    setTime(11, 0);
+    expect(getScheduleState("08:45 - 10:20", new Date(2026, 0, 6))).toBe("future");
   });
 });
 

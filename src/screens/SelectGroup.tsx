@@ -5,8 +5,12 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  View,
 } from "react-native";
-import { Button, TextInput } from "react-native-paper";
+import { TextInput } from "react-native-paper";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS } from "../style/style";
 import {
@@ -18,6 +22,7 @@ import { loadAppSettings, saveAppSettings } from "../utils/settingsManager";
 import { errorMessage } from "../utils/utils";
 import { useAppStore } from "../services/appStore";
 import ScreenWrapper from "../components/ScreenWrapper";
+import AccentButton from "../components/AccentButton";
 
 interface GroupItem {
   id: string;
@@ -25,11 +30,15 @@ interface GroupItem {
 }
 
 export default function SelectGroup() {
-  const [searchQuery, setSearchQuery] = useState(""); // Текст, который пишет пользователь
-  const [allItems, setAllItems] = useState<GroupItem[]>([]); // Полный список групп с сервера
-  const [selectedItem, setSelectedItem] = useState<GroupItem>(); // Какую группу выбрали сейчас
-  const [isLoading, setIsLoading] = useState(true); // Крутится ли загрузка списка
+  const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [allItems, setAllItems] = useState<GroupItem[]>([]);
+  const [selectedItem, setSelectedItem] = useState<GroupItem>();
+  const [isLoading, setIsLoading] = useState(true);
+
   const checkFirstStart = useAppStore((state) => state.checkFirstStart);
+  const isFirstStart = useAppStore((state) => state.isFirstStart);
   const setIsShowLoadingPage = useAppStore(
     (state) => state.setIsShowLoadingPage,
   );
@@ -40,23 +49,16 @@ export default function SelectGroup() {
     return allItems.filter((item) => item.name.toLowerCase().includes(lower));
   }, [allItems, searchQuery]);
 
-  const handleOnPressed = (item: GroupItem) => {
-    setSelectedItem(item);
-  };
-
   useEffect(() => {
     const loadData = async () => {
       try {
         const r = await getRowDataFromXlsx();
-        const formated: GroupItem[] = r.map((name, index) => ({
+        const formatted: GroupItem[] = r.map((name, index) => ({
           id: `item-${index}`,
-          name: name,
+          name,
         }));
-        setAllItems(formated);
+        setAllItems(formatted);
       } catch (error) {
-        // Список групп приходит из той же таблицы; без него выбор группы
-        // невозможен, поэтому пользователю нужно сказать причину, а не показать
-        // вечный «Нет доступных групп».
         Alert.alert(
           "Не удалось загрузить список групп",
           errorMessage(error),
@@ -70,135 +72,231 @@ export default function SelectGroup() {
     loadData();
   }, []);
 
+  const handleContinue = async () => {
+    if (!selectedItem) return;
+
+    const wasFirstStart = isFirstStart;
+    const settings = await loadAppSettings();
+
+    setIsShowLoadingPage(true);
+    try {
+      const nextSettings = {
+        ...settings,
+        group: selectedItem.name,
+      };
+      await updateSchedulesDatabase(nextSettings);
+      await saveAppSettings(selectedItem.name, new Date(), settings.url);
+      await checkFirstStart();
+
+      // При смене группы из настроек возвращаемся назад; при первом
+      // запуске корневой навигатор сам переключится на основное приложение.
+      if (!wasFirstStart && navigation.canGoBack()) {
+        navigation.goBack();
+      }
+    } catch (error) {
+      Alert.alert("Не удалось сохранить группу", errorMessage(error));
+    } finally {
+      setIsShowLoadingPage(false);
+    }
+  };
+
   if (isLoading) {
-    return <LoadingPage></LoadingPage>;
+    return <LoadingPage />;
   }
 
   return (
     <ScreenWrapper>
-      <Text style={style.headerSelectionGroup}>Выберите группу</Text>
-      <TextInput
-        mode="outlined"
-        style={style.searchInput}
-        placeholder="Поиск группы…"
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      <FlatList
-        data={filteredItem}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
+      <View style={styles.topRow}>
+        {isFirstStart === false ? (
           <TouchableOpacity
-            style={[
-              style.itemCard,
-              selectedItem?.id === item.id && style.selectedCard,
-            ]}
-            onPress={() => handleOnPressed(item)}
-            activeOpacity={0.7}
+            onPress={() => navigation.goBack()}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <Text style={style.itemText}>{item.name}</Text>
+            <Ionicons
+              name="chevron-back"
+              size={24}
+              color={COLORS.text_primary}
+            />
           </TouchableOpacity>
-        )}
-        numColumns={2}
-        columnWrapperStyle={style.columnWrapper}
-        contentContainerStyle={style.listContent}
-        ListEmptyComponent={
-          <Text style={style.emptyText}>
-            {searchQuery ? "Ничего не найдено" : "Нет доступных групп"}
-          </Text>
-        }
-        showsVerticalScrollIndicator={false}
-      />
-      <Button
-        mode="contained"
-        style={style.selectButton}
-        disabled={!selectedItem}
-        onPress={async () => {
-          if (!selectedItem) return;
+        ) : null}
+        <Text style={styles.brand}>Tact</Text>
+      </View>
 
-          const group = selectedItem.name;
-          const now = new Date();
+      <Text style={styles.title}>Выберите группу</Text>
 
-          const settings = await loadAppSettings();
-
-          setIsShowLoadingPage(true);
-          try {
-            await saveAppSettings(group, now, settings.url);
-            await updateSchedulesDatabase();
-            await checkFirstStart();
-          } catch (error) {
-            Alert.alert("Не удалось сохранить группу", errorMessage(error));
-          } finally {
-            setIsShowLoadingPage(false);
+      <View style={styles.listCard}>
+        <TextInput
+          mode="outlined"
+          dense
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Найти группу"
+          placeholderTextColor={COLORS.text_muted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          left={
+            <TextInput.Icon icon="magnify" color={COLORS.text_muted} size={20} />
           }
-        }}
+          textColor={COLORS.text_primary}
+          outlineColor={COLORS.border}
+          activeOutlineColor={COLORS.accent}
+          style={styles.searchInput}
+          outlineStyle={styles.searchOutline}
+          contentStyle={styles.searchContent}
+        />
+
+        <FlatList
+          data={filteredItem}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          style={styles.list}
+          columnWrapperStyle={styles.columnWrapper}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            const isSelected = selectedItem?.id === item.id;
+            return (
+              <TouchableOpacity
+                style={[styles.itemCard, isSelected && styles.selectedCard]}
+                onPress={() => setSelectedItem(item)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.itemText,
+                    isSelected && styles.selectedItemText,
+                  ]}
+                >
+                  {item.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          }}
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>
+              {searchQuery ? "Ничего не найдено" : "Нет доступных групп"}
+            </Text>
+          }
+        />
+      </View>
+
+      <View
+        style={[
+          styles.bottom,
+          { paddingBottom: Math.max(insets.bottom + 8, 20) },
+        ]}
       >
-        Выбрать
-      </Button>
+        <Text style={styles.bottomHint}>
+          Всё готово — осталось выбрать группу
+        </Text>
+        <AccentButton
+          title="Продолжить"
+          onPress={handleContinue}
+          disabled={!selectedItem}
+        />
+        <Text style={styles.footer}>Только нужные пары. Ничего лишнего.</Text>
+      </View>
     </ScreenWrapper>
   );
 }
 
-const style = StyleSheet.create({
-  selectButton: {
-    margin: 15,
-    width: 150,
-    alignSelf: "flex-end",
-    borderRadius: 15,
+const styles = StyleSheet.create({
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginHorizontal: 16,
+    marginTop: 8,
+  },
+  brand: {
+    color: COLORS.accent,
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  title: {
+    color: COLORS.text_primary,
+    fontSize: 28,
+    fontWeight: "700",
+    marginHorizontal: 16,
+    marginTop: 16,
+  },
+  listCard: {
+    flex: 1,
+    backgroundColor: COLORS.background_card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    marginHorizontal: 16,
+    marginTop: 20,
+    padding: 12,
   },
   searchInput: {
-    margin: 20,
-    backgroundColor: COLORS.background_card,
+    backgroundColor: COLORS.selection_background_card,
+    marginBottom: 10,
+  },
+  searchOutline: {
+    borderRadius: 12,
+  },
+  searchContent: {
+    fontSize: 14,
+  },
+  list: {
+    flex: 1,
   },
   columnWrapper: {
-    justifyContent: "space-between",
-    marginHorizontal: 4,
-  },
-  itemCard: {
-    flex: 1 / 2,
-    maxWidth: "50%",
-    backgroundColor: COLORS.background_card,
-    borderRadius: 10,
-    paddingVertical: 16,
-    paddingHorizontal: 10,
-    margin: 4,
-    alignItems: "center",
-    justifyContent: "center",
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.border,
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    minHeight: 60,
-  },
-  selectedCard: {
-    backgroundColor: COLORS.selection_background_card,
-    borderWidth: 3,
-  },
-  itemText: {
-    fontSize: 16,
-    fontWeight: "500",
-    color: COLORS.text_primary,
-    textAlign: "center",
-  },
-  emptyText: {
-    textAlign: "center",
-    marginTop: 40,
-    fontSize: 16,
-    color: COLORS.text_muted,
-  },
-  headerSelectionGroup: {
-    color: COLORS.text_primary,
-    fontSize: 20,
-    fontWeight: "bold",
-    paddingLeft: 20,
+    gap: 8,
   },
   listContent: {
-    paddingHorizontal: 8,
-    paddingBottom: 30,
+    gap: 8,
+    paddingBottom: 4,
+  },
+  itemCard: {
+    flex: 1,
+    maxWidth: "48.5%",
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: COLORS.selection_background_card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
+  selectedCard: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  itemText: {
+    color: COLORS.text_primary,
+    fontSize: 15,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  selectedItemText: {
+    color: COLORS.accent_text,
+  },
+  emptyText: {
+    color: COLORS.text_muted,
+    fontSize: 15,
+    textAlign: "center",
+    marginTop: 24,
+  },
+  bottom: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  bottomHint: {
+    color: COLORS.text_secondary,
+    fontSize: 13,
+    textAlign: "center",
+    marginBottom: 10,
+  },
+  footer: {
+    color: COLORS.text_muted,
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 10,
   },
 });

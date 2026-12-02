@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { getTypeWeek, getDayNumber } from "../utils/utils";
+import { getTypeWeek } from "../utils/utils";
 import { transformDbToUiSchedule } from "../utils/convertDbToUI";
 import { ScheduleListProps, WeekType } from "../types/models";
 import { DataBaseService } from "./dataBaseServices";
@@ -14,15 +14,13 @@ interface ScheduleState {
 
   dateLast: string | null;
 
-  typeWeekToDay: WeekType;
-  typeWeekNextDay: WeekType;
+  typeWeek: WeekType;
   isChangedTypeWeek: boolean;
   setTypeWeek: (newCase: "current" | "lower" | "upper") => void;
   refreshWeekTypes: () => void;
 
-  schedulesToDay: ScheduleListProps[];
   scheduleWeekly: ScheduleListProps[];
-  scheduleNextDay: ScheduleListProps[];
+  scheduleByWeek: Record<WeekType, ScheduleListProps[]>;
 
   isLoading: boolean;
   isLoaded: boolean;
@@ -31,20 +29,8 @@ interface ScheduleState {
   setDbInstance: (dbInstance: DataBaseService) => void;
 
   fetchSchedules: () => Promise<void>;
+  fetchSchedulesForWeek: (weekType: WeekType) => Promise<void>;
 }
-
-const computeWeekTypes = (): {
-  typeWeekToDay: WeekType;
-  typeWeekNextDay: WeekType;
-} => {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-
-  return {
-    typeWeekToDay: getTypeWeek(),
-    typeWeekNextDay: getTypeWeek(tomorrow),
-  };
-};
 
 export const useAppStore = create<ScheduleState>((set, get) => {
   return {
@@ -61,33 +47,33 @@ export const useAppStore = create<ScheduleState>((set, get) => {
 
     dateLast: null,
 
-    ...computeWeekTypes(),
-
+    typeWeek: getTypeWeek(),
     isChangedTypeWeek: false,
 
     setTypeWeek: (newCase: "current" | "lower" | "upper") => {
-      if (newCase == "current") {
+      if (newCase === "current") {
         set({
           isChangedTypeWeek: false,
-          ...computeWeekTypes(),
+          typeWeek: getTypeWeek(),
         });
       } else {
         set({
           isChangedTypeWeek: true,
-          typeWeekToDay: newCase,
-          typeWeekNextDay: newCase,
+          typeWeek: newCase,
         });
       }
     },
 
     refreshWeekTypes: () => {
       if (get().isChangedTypeWeek) return;
-      set({ ...computeWeekTypes() });
+      set({ typeWeek: getTypeWeek() });
     },
 
-    schedulesToDay: [],
     scheduleWeekly: [],
-    scheduleNextDay: [],
+    scheduleByWeek: {
+      upper: [],
+      lower: [],
+    },
     isLoading: false,
     isLoaded: false,
 
@@ -114,29 +100,36 @@ export const useAppStore = create<ScheduleState>((set, get) => {
           dateLast: todayStr,
         });
 
-        const date = getDayNumber();
-
-        const dataToDay = await db.getLessons(
-          date.toString(),
-          get().typeWeekToDay,
-        );
-        const schedulesToDay = transformDbToUiSchedule(dataToDay);
-        set({ schedulesToDay: schedulesToDay });
-        const dataNextDate = await db.getLessons(
-          (date + 1).toString(),
-          get().typeWeekNextDay,
-        );
-        const scheduleNextDay = transformDbToUiSchedule(dataNextDate);
-        set({ scheduleNextDay: scheduleNextDay });
-
-        const dataWeekly = await db.getLessonsWeek(get().typeWeekNextDay);
+        const weekType = get().typeWeek;
+        const dataWeekly = await db.getLessonsWeek(weekType);
         const schedulesWeekly = transformDbToUiSchedule(dataWeekly);
-        set({ scheduleWeekly: schedulesWeekly, isLoaded: true });
+        set((state) => ({
+          scheduleWeekly: schedulesWeekly,
+          scheduleByWeek: {
+            ...state.scheduleByWeek,
+            [weekType]: schedulesWeekly,
+          },
+          isLoaded: true,
+        }));
       } catch (error) {
         console.error("Ошибка загрузки расписания:", error);
       } finally {
         set({ isLoading: false });
       }
+    },
+
+    fetchSchedulesForWeek: async (weekType: WeekType) => {
+      const db = get().db;
+      if (!db) return;
+
+      const dataWeekly = await db.getLessonsWeek(weekType);
+      const schedulesWeekly = transformDbToUiSchedule(dataWeekly);
+      set((state) => ({
+        scheduleByWeek: {
+          ...state.scheduleByWeek,
+          [weekType]: schedulesWeekly,
+        },
+      }));
     },
   };
 });

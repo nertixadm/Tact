@@ -1,8 +1,3 @@
-export interface HeaderProps {
-    text : string,
-    typeWeek : string;
-}
-
 export interface ScheduleItem  {
     id : number,
     subject : string,
@@ -14,11 +9,6 @@ export interface ScheduleItem  {
 export interface ScheduleListProps {
     title : string,
     data : ScheduleItem[];
-}
-
-export interface WeekScheduleListProps {
-    weekData : ScheduleListProps[],
-    needTracking : boolean;
 }
 
 export interface DataBaseScheduleItem {

@@ -1,5 +1,6 @@
 import {
   Linking,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -8,7 +9,7 @@ import {
 import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { appTheme, COLORS } from "../style/style";
+import { COLORS } from "../style/style";
 import ScreenWrapper from "../components/ScreenWrapper";
 
 const DEVELOPER_URL = "https://github.com/nertixadm";
@@ -20,108 +21,127 @@ export default function Authors() {
 
   return (
     <ScreenWrapper>
-      <View style={style.headerRow}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Ionicons name="chevron-back" size={26} color={COLORS.text_primary} />
-        </TouchableOpacity>
-        <Text style={style.header}>Авторы</Text>
-      </View>
-
-      <Text style={style.sectionTitle}>Разработчик</Text>
-      <TouchableOpacity
-        style={style.personRow}
-        onPress={() => Linking.openURL(DEVELOPER_URL)}
-        activeOpacity={0.7}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
-        <View style={style.logoBadge}>
-          <Ionicons
-            name="logo-github"
-            size={18}
-            color={appTheme.colors.primary}
-          />
+        <View style={styles.headerRow}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Ionicons
+              name="chevron-back"
+              size={24}
+              color={COLORS.text_primary}
+            />
+          </TouchableOpacity>
+          <Text style={styles.header}>Авторы</Text>
         </View>
-        <Text style={style.personLink}>GitHub</Text>
-      </TouchableOpacity>
 
-      <Text style={style.sectionTitle}>Тестировщики</Text>
-      {TESTERS.length > 0 ? (
-        TESTERS.map((name) => (
-          <Text key={name} style={style.person}>
-            {name}
-          </Text>
-        ))
-      ) : (
-        <Text style={style.empty}>Пока никого нет</Text>
-      )}
+        <Text style={styles.sectionTitle}>Разработчик</Text>
+        <TouchableOpacity
+          style={styles.card}
+          onPress={() => Linking.openURL(DEVELOPER_URL)}
+          activeOpacity={0.8}
+        >
+          <View style={styles.logoBadge}>
+            <Ionicons name="logo-github" size={18} color={COLORS.accent} />
+          </View>
+          <Text style={styles.personLink}>GitHub</Text>
+          <Ionicons
+            name="arrow-forward"
+            size={20}
+            color={COLORS.text_muted}
+          />
+        </TouchableOpacity>
 
-      <Text style={style.footer}>Tact — расписание МГПК</Text>
+        <Text style={styles.sectionTitle}>Тестировщики</Text>
+        <View style={styles.card}>
+          {TESTERS.length > 0 ? (
+            TESTERS.map((name) => (
+              <Text key={name} style={styles.person}>
+                {name}
+              </Text>
+            ))
+          ) : (
+            <Text style={styles.empty}>Пока никого нет</Text>
+          )}
+        </View>
+
+        <View style={styles.spacer} />
+        <Text style={styles.footer}>Tact — расписание МГПК</Text>
+      </ScrollView>
     </ScreenWrapper>
   );
 }
 
-const style = StyleSheet.create({
+const styles = StyleSheet.create({
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
+  },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
     gap: 8,
   },
   header: {
     color: COLORS.text_primary,
-    fontSize: 23,
-    fontWeight: "800",
+    fontSize: 24,
+    fontWeight: "700",
   },
   sectionTitle: {
-    color: COLORS.text_secondary,
-    fontSize: 15,
-    fontWeight: "700",
-    letterSpacing: 0.5,
+    color: COLORS.text_muted,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 1,
     textTransform: "uppercase",
-    marginTop: 18,
-    marginHorizontal: 22,
+    marginTop: 24,
+    marginBottom: 8,
   },
-  personRow: {
+  card: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginTop: 6,
-    marginHorizontal: 22,
-  },
-  person: {
-    color: COLORS.text_primary,
-    fontSize: 17,
-    marginTop: 6,
-    marginHorizontal: 22,
-  },
-  personLink: {
-    color: appTheme.colors.primary,
-    fontSize: 17,
-    textDecorationLine: "underline",
+    gap: 10,
+    backgroundColor: COLORS.background_card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    padding: 16,
   },
   logoBadge: {
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: appTheme.colors.primaryContainer,
+    backgroundColor: COLORS.selection_background_card,
     alignItems: "center",
     justifyContent: "center",
   },
+  personLink: {
+    flex: 1,
+    color: COLORS.text_primary,
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  person: {
+    color: COLORS.text_primary,
+    fontSize: 16,
+  },
   empty: {
     color: COLORS.text_muted,
-    fontSize: 16,
-    fontStyle: "italic",
-    marginTop: 6,
-    marginHorizontal: 22,
+    fontSize: 15,
+  },
+  spacer: {
+    flex: 1,
+    minHeight: 24,
   },
   footer: {
     color: COLORS.text_muted,
-    fontSize: 14,
+    fontSize: 13,
     textAlign: "center",
-    marginTop: "auto",
-    marginBottom: 12,
+    marginTop: 16,
   },
 });
